@@ -8703,11 +8703,6 @@
             "type": "string"
           },
           "reaction_type": {
-            "enum": [
-              "seen",
-              "confirm",
-              "like"
-            ],
             "type": "string"
           },
           "updated_at": {
@@ -8741,11 +8736,7 @@
             "type": "string"
           },
           "reaction_type": {
-            "enum": [
-              "seen",
-              "confirm",
-              "like"
-            ],
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -9111,6 +9102,7 @@
             "type": "string"
           },
           "title": {
+            "description": "Display name. Sections on the same date may share a title.",
             "minLength": 1,
             "type": "string"
           }
@@ -23939,12 +23931,12 @@
             }
           },
           {
-            "description": "Device panel, inverter, or inverter string registry map_id filters. Supported only for intraday device/panel, inverter/inverter, and inverter/string requests (5m, 15m, 1h). Multiple id query parameters are allowed (e.g., id=pnl-001&id=pnl-002).",
-            "explode": false,
+            "description": "Device panel, inverter, or inverter string registry map_id filters. Supported only for intraday device/panel, inverter/inverter, and inverter/string requests (5m, 15m, 1h). Repeat the parameter (id=pnl-001&id=pnl-002), separate values with commas (id=pnl-001,pnl-002), or combine both forms. Up to 64 unique ids, 128 characters each and 2048 characters in total.",
+            "explode": true,
             "in": "query",
             "name": "id",
             "schema": {
-              "description": "Device panel, inverter, or inverter string registry map_id filters. Supported only for intraday device/panel, inverter/inverter, and inverter/string requests (5m, 15m, 1h). Multiple id query parameters are allowed (e.g., id=pnl-001&id=pnl-002).",
+              "description": "Device panel, inverter, or inverter string registry map_id filters. Supported only for intraday device/panel, inverter/inverter, and inverter/string requests (5m, 15m, 1h). Repeat the parameter (id=pnl-001&id=pnl-002), separate values with commas (id=pnl-001,pnl-002), or combine both forms. Up to 64 unique ids, 128 characters each and 2048 characters in total.",
               "examples": [
                 [
                   "pnl-001",
