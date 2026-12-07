@@ -2401,6 +2401,42 @@
         ],
         "type": "object"
       },
+      "EditWorkReportBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/EditWorkReportBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {},
+            "maxProperties": 32,
+            "minProperties": 1,
+            "type": "object"
+          },
+          "report_id": {
+            "maxLength": 15,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report_id",
+          "revision",
+          "changes"
+        ],
+        "type": "object"
+      },
       "EquipDataBody": {
         "additionalProperties": false,
         "properties": {
@@ -6297,6 +6333,43 @@
         ],
         "type": "object"
       },
+      "PublicDataOutputLatestWorkReportBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/PublicDataOutputLatestWorkReportBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "report": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WorkReport"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "report"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "PublicDataOutputListPublicPreviewBody": {
         "additionalProperties": false,
         "properties": {
@@ -6923,6 +6996,27 @@
           },
           "data": {
             "$ref": "#/components/schemas/PublicSummary"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "PublicDataOutputWorkReportEditResultBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/PublicDataOutputWorkReportEditResultBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkReportEditResult"
           }
         },
         "required": [
@@ -11107,6 +11201,152 @@
           "seed_id",
           "title",
           "order"
+        ],
+        "type": "object"
+      },
+      "WorkReport": {
+        "additionalProperties": false,
+        "properties": {
+          "can_edit": {
+            "type": "boolean"
+          },
+          "cc": {
+            "type": "string"
+          },
+          "edge_installation": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/WorkReportMetadata"
+          },
+          "mlpe_installation": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "note": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "others": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/WorkReportPhotoGroup"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "plant": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "project": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "queued_at": {
+            "type": "string"
+          },
+          "reported_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "queued_at"
+        ],
+        "type": "object"
+      },
+      "WorkReportEditResult": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
+      "WorkReportMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "edit_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "work_snapshot": {
+            "$ref": "#/components/schemas/WorkReportMetadataWorkSnapshotStruct"
+          }
+        },
+        "required": [
+          "work_snapshot"
+        ],
+        "type": "object"
+      },
+      "WorkReportMetadataWorkSnapshotStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WorkReportPhotoGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "object_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "category",
+          "object_keys"
         ],
         "type": "object"
       },
@@ -16792,6 +17032,148 @@
           }
         ],
         "summary": "work.reopen",
+        "tags": [
+          "v3/fieldwork"
+        ]
+      }
+    },
+    "/api/v3/fieldwork/works/{work_id}/report": {
+      "get": {
+        "description": "Returns the latest request for a completed work, or null if none was generated. Only published requests include report content. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
+        "operationId": "fieldwork_work_report_get",
+        "parameters": [
+          {
+            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "in": "header",
+            "name": "Account-Type",
+            "schema": {
+              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "enum": [
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "work_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicDataOutputLatestWorkReportBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get work completion report",
+        "tags": [
+          "v3/fieldwork"
+        ]
+      },
+      "patch": {
+        "description": "Saves changed fields for the responsible member. changes.photo_edits is keyed by zero-based photo group index. remove lists object keys to exclude from this report only. add lists signed image uploads with their selection ID. A request may add at most 100 photos across all groups. Upload each image using Idempotency-Key report:{report_id}:{revision}:{selection}. For a report without photos, group 0 may include category. A stale edit returns a conflict. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
+        "operationId": "fieldwork_work_report_edit",
+        "parameters": [
+          {
+            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "in": "header",
+            "name": "Account-Type",
+            "schema": {
+              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "enum": [
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "work_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditWorkReportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicDataOutputWorkReportEditResultBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save a published work report",
         "tags": [
           "v3/fieldwork"
         ]
