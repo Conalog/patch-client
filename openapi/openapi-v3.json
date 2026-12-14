@@ -2702,6 +2702,166 @@
         ],
         "type": "object"
       },
+      "GuardedRegistrationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/GuardedRegistrationBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "asset_id": {
+            "description": "Physical asset ID. Omit only when requesting a new insolation sensor ID.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "asset_model": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "asset_type": {
+            "enum": [
+              "device",
+              "inverter",
+              "edge",
+              "insolation_sensor"
+            ],
+            "type": "string"
+          },
+          "guard": {
+            "$ref": "#/components/schemas/GuardedRegistrationGuard"
+          },
+          "map_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "map_type": {
+            "enum": [
+              "panel",
+              "inverter",
+              "edge",
+              "insolation_sensor"
+            ],
+            "type": "string"
+          },
+          "registered_meta": {
+            "oneOf": [
+              {
+                "additionalProperties": true,
+                "description": "Registration action metadata as a flat object with JSON values. Limited to 4096 bytes, 32 keys, key length 64, and value JSON size 1024 bytes.",
+                "maxProperties": 32,
+                "type": "object"
+              },
+              {
+                "deprecated": true,
+                "description": "Deprecated compatibility form. Use structured actor metadata instead. The full meta JSON value is limited to 4096 bytes.",
+                "maxLength": 4094,
+                "type": "string"
+              }
+            ]
+          },
+          "tag": {
+            "oneOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "deprecated": true,
+                "description": "Deprecated compatibility form. Use an object instead.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "asset_type",
+          "map_id",
+          "map_type",
+          "guard"
+        ],
+        "type": "object"
+      },
+      "GuardedRegistrationGuard": {
+        "additionalProperties": false,
+        "properties": {
+          "allocate_insolation_id": {
+            "description": "Request allocation of a new insolation sensor ID by the Registry.",
+            "type": "boolean"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "description": "Null requires an empty slot. Otherwise supply the exact previously read asset ID and registration time.",
+            "properties": {
+              "asset_id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "registered": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "asset_id",
+              "registered"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "require_edge_id": {
+            "description": "Require this Edge to be active in the source plant at commit time.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected"
+        ],
+        "type": "object"
+      },
+      "GuardedRegistrationReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/GuardedRegistrationReceipt.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "asset_id": {
+            "description": "Registry-assigned or confirmed physical asset ID.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ID of the committed registry log.",
+            "pattern": "^[a-z0-9]{15}$",
+            "type": "string"
+          },
+          "registered": {
+            "description": "Authoritative registration time written by the Registry.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "registered",
+          "receipt_id"
+        ],
+        "type": "object"
+      },
       "HealthLevelBody": {
         "additionalProperties": false,
         "properties": {
@@ -9677,7 +9837,8 @@
               "panel",
               "panel_group",
               "sensor",
-              "router"
+              "router",
+              "insolation_sensor"
             ],
             "examples": [
               "device"
@@ -9703,7 +9864,8 @@
               "panel_group",
               "tracker",
               "sensor",
-              "router"
+              "router",
+              "insolation_sensor"
             ],
             "examples": [
               "panel"
@@ -9794,7 +9956,8 @@
               "panel",
               "panel_group",
               "sensor",
-              "router"
+              "router",
+              "insolation_sensor"
             ],
             "type": "string"
           },
@@ -9814,7 +9977,8 @@
               "panel_group",
               "tracker",
               "sensor",
-              "router"
+              "router",
+              "insolation_sensor"
             ],
             "type": "string"
           },
@@ -10732,7 +10896,8 @@
               "panel",
               "panel_group",
               "sensor",
-              "router"
+              "router",
+              "insolation_sensor"
             ],
             "examples": [
               "device"
@@ -10758,7 +10923,8 @@
               "panel_group",
               "tracker",
               "sensor",
-              "router"
+              "router",
+              "insolation_sensor"
             ],
             "examples": [
               "panel"
@@ -25744,7 +25910,8 @@
                 "panel",
                 "panel_group",
                 "sensor",
-                "router"
+                "router",
+                "insolation_sensor"
               ],
               "type": "string"
             }
@@ -25766,7 +25933,8 @@
                 "panel_group",
                 "tracker",
                 "sensor",
-                "router"
+                "router",
+                "insolation_sensor"
               ],
               "type": "string"
             }
@@ -25966,7 +26134,8 @@
                 "panel",
                 "panel_group",
                 "sensor",
-                "router"
+                "router",
+                "insolation_sensor"
               ],
               "type": "string"
             }
@@ -25988,7 +26157,8 @@
                 "panel_group",
                 "tracker",
                 "sensor",
-                "router"
+                "router",
+                "insolation_sensor"
               ],
               "type": "string"
             }
@@ -26183,6 +26353,151 @@
         ]
       }
     },
+    "/api/v3/plants/{plant_id}/registry/register-guarded": {
+      "post": {
+        "description": "Requires manager plant access and either a vacant slot or the exact current registration. The Registry assigns the effective time and returns the committed log receipt. A 409 is a conflict. A 503 leaves the outcome unconfirmed and callers must check the current registration before retrying.",
+        "operationId": "register_asset_to_plant_guarded",
+        "parameters": [
+          {
+            "description": "Authorization header containing the Bearer token used for user authentication and access control. Format: 'Bearer <token>'",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "description": "Authorization header containing the Bearer token used for user authentication and access control. Format: 'Bearer <token>'",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Specifies the type of user account making the request. Determines the access level and available operations. 'viewer' provides read-only access, 'manager' allows administrative operations, and 'temporary' provides scoped plant access.",
+            "in": "header",
+            "name": "Account-Type",
+            "required": true,
+            "schema": {
+              "description": "Specifies the type of user account making the request. Determines the access level and available operations. 'viewer' provides read-only access, 'manager' allows administrative operations, and 'temporary' provides scoped plant access.",
+              "enum": [
+                "viewer",
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Source plant ID.",
+            "in": "path",
+            "name": "plant_id",
+            "required": true,
+            "schema": {
+              "description": "Source plant ID.",
+              "pattern": "^[A-Za-z0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardedRegistrationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardedRegistrationReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register Asset with a Registry Precondition",
+        "tags": [
+          "v3/plants/registry"
+        ]
+      }
+    },
     "/api/v3/plants/{plant_id}/registry/snapshots": {
       "get": {
         "description": "Retrieves registry snapshot records for the specified plant and date, with optional asset_id, map_id, asset_type, and map_type filters.",
@@ -26280,7 +26595,8 @@
                 "panel",
                 "panel_group",
                 "sensor",
-                "router"
+                "router",
+                "insolation_sensor"
               ],
               "type": "string"
             }
@@ -26302,7 +26618,8 @@
                 "panel_group",
                 "tracker",
                 "sensor",
-                "router"
+                "router",
+                "insolation_sensor"
               ],
               "type": "string"
             }
