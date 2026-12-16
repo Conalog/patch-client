@@ -3,7 +3,15 @@
  */
 export type AccountType = "viewer" | "manager" | "temporary";
 export type MemberAccountType = "manager" | "viewer";
-export type RegistryAssetType = "device" | "inverter" | "edge" | "panel" | "panel_group" | "sensor";
+export type RegistryAssetType =
+  | "device"
+  | "inverter"
+  | "edge"
+  | "panel"
+  | "panel_group"
+  | "sensor"
+  | "router"
+  | "insolation_sensor";
 export type RegistryMapType =
   | "device"
   | "string"
@@ -13,7 +21,9 @@ export type RegistryMapType =
   | "panel"
   | "panel_group"
   | "tracker"
-  | "sensor";
+  | "sensor"
+  | "router"
+  | "insolation_sensor";
 export type AnomalyMapType = "plant" | "inverter" | "string" | "panel";
 export type AnomalySeverity = "low" | "medium" | "high";
 export type MetricSource = "device" | "inverter" | "ess" | "sensor";
@@ -24,7 +34,11 @@ export type MetricUnit =
   | "string"
   | "plant"
   | "temperature"
-  | "insolation";
+  | "insolation"
+  | "pcs"
+  | "battery"
+  | "rack"
+  | "point";
 export type MetricInterval = "5m" | "15m" | "1h" | "1d" | "1M" | "1y";
 
 /**
@@ -45,9 +59,20 @@ export type QueryValue =
  */
 export type JsonObject = Record<string, unknown>;
 export type FieldworkCommandOptions = RequestOptions & { idempotencyKey?: string };
-export interface FieldworkAttachmentInput { file: Blob; work_id: string; parent_kind: string; parent_id: string; operation: string; command_key: string; ordinal: number; filename?: string; }
 export interface PlantUploadInput { file: Blob; name?: string; filename?: string; }
 export interface FieldworkEventsQuery { watch?: string; work_id?: string; surface?: string; }
+export interface HeadResponse {
+  status: number;
+  contentLength: number | null;
+  contentRange: string | null;
+  acceptRanges: string | null;
+  etag: string | null;
+}
+export interface BlueprintV4Response {
+  status: number;
+  etag: string | null;
+  body: unknown;
+}
 export type ReadableResponseBody = NonNullable<FetchResponse["body"]>;
 
 export interface AuthWithPasswordBody {
@@ -57,11 +82,78 @@ export interface AuthWithPasswordBody {
   username?: string;
 }
 
-export interface AuthBody {
+export interface TemporaryLinkAccess {
+  access_token: string;
+  expires_at?: string;
+  organization_id: string;
+  plant_id: string;
+  plant_name: string;
+  work_id: string | null;
+}
+
+export interface TemporaryParticipantRestore {
+  readonly "$schema"?: string;
+  installation_id: string;
+  work_id: string;
+  expected_actor_ref: string;
+  name: string;
+  organization_name: string;
+}
+
+export interface SafetySignupInputBody {
+  readonly "$schema"?: string;
+  username: string;
+  password: string;
+  name?: string;
+  organization_name?: string;
+}
+
+export interface TemporaryParticipantProfile {
+  readonly "$schema"?: string;
+  name: string;
+  organization_name: string;
+}
+
+export interface TemporaryPushDispatch {
+  readonly "$schema"?: string;
+  recipient_id: string;
+  work_id: string;
+  event: string;
+  title: string;
+  body: string;
+  message_id?: string;
+}
+
+export interface EditWorkReportBody {
+  readonly "$schema"?: string;
+  report_id: string;
+  revision: number;
+  changes: JsonObject;
+}
+
+export interface PublicSectionAvailability {
+  readonly "$schema"?: string;
+  status: "unavailable" | "available";
+  expected_items_revision: number;
+  expected_revision: number;
+  reason?: string;
+}
+
+export interface FieldworkItemAnswerBody {
+  expected_revision: number;
+  value?: boolean | string;
+  note?: string;
+}
+
+export interface AccountRefreshOutputBody {
   readonly "$schema"?: string;
   name: string;
   token: string;
+  session?: unknown;
+  temporary_access?: TemporaryLinkAccess;
 }
+
+export type AuthBody = AccountRefreshOutputBody;
 
 export interface OrganizationBody {
   id: string;
@@ -77,7 +169,9 @@ export interface OrgInfo extends OrganizationBody {
 
 export interface AccountOutputBody {
   readonly "$schema"?: string;
+  id?: string;
   type: AccountType;
+  account_type?: string;
   name: string;
   organizations: OrganizationBody[] | null;
   email?: string;
@@ -85,9 +179,12 @@ export interface AccountOutputBody {
   metadata?: unknown;
 }
 
-export interface AuthOutputV3Body extends AccountOutputBody {
+export interface AccountLoginOutputBody extends AccountOutputBody {
   token: string;
+  temporary_access?: TemporaryLinkAccess;
 }
+
+export type AuthOutputV3Body = AccountLoginOutputBody;
 
 export interface AuthProvider {
   name: string;
@@ -113,8 +210,6 @@ export interface CreateOrganizationMemberRequestBody {
 export interface CreateAccountOutputBody extends Omit<AccountOutputBody, "name"> {
   id: string;
   name?: string;
-  expired?: string;
-  link?: string;
 }
 
 export interface OrganizationPermissionRequestBody {
@@ -230,22 +325,35 @@ export interface CommentStateBody {
   transition: "resolve" | "reopen" | "archive" | "restore";
 }
 
-export interface CommentReadOutput {
+interface CommentBase {
   id: string;
   text: string;
   user: CommentUserOutput;
   created: string;
   updated: string;
+  is_pinned: boolean;
   images?: string[] | null;
   map_ids?: string[] | null;
   parent?: string;
-  related?: string;
-  resolved?: string;
 }
 
-export interface CommentOutput extends CommentReadOutput {
+export interface CommentReadOutput extends CommentBase {
+  reply_count?: number;
+}
+
+export interface CommentOutput extends CommentBase {
   readonly "$schema"?: string;
   expand?: JsonObject;
+}
+
+export interface MemoDetailItem extends CommentReadOutput {
+  related?: string;
+}
+
+export interface MemoThreadReadOutput {
+  readonly "$schema"?: string;
+  comment: MemoDetailItem;
+  replies: MemoDetailItem[] | null;
 }
 
 export interface CreateFilterBody {
@@ -419,6 +527,31 @@ export interface RegisterBody {
   asset_model?: JsonObject;
   registered_meta?: JsonObject | string;
   tag?: JsonObject | string;
+}
+
+export interface GuardedRegistrationGuard {
+  expected: { asset_id: string; registered: string } | null;
+  allocate_insolation_id?: boolean;
+  require_edge_id?: string;
+}
+
+export interface GuardedRegistrationBody {
+  readonly "$schema"?: string;
+  asset_type: "device" | "inverter" | "edge" | "insolation_sensor";
+  map_id: string;
+  map_type: "panel" | "inverter" | "edge" | "insolation_sensor";
+  guard: GuardedRegistrationGuard;
+  asset_id?: string;
+  asset_model?: JsonObject;
+  registered_meta?: JsonObject | string;
+  tag?: JsonObject | string;
+}
+
+export interface GuardedRegistrationReceipt {
+  readonly "$schema"?: string;
+  asset_id: string;
+  registered: string;
+  receipt_id: string;
 }
 
 export interface UnregisterBody {
@@ -608,6 +741,7 @@ interface RequestInput {
   query?: object;
   body?: unknown;
   options?: RequestOptions;
+  suppressCredentials?: boolean;
 }
 
 export class PatchClientError extends Error {
@@ -649,7 +783,7 @@ export class PatchClientError extends Error {
 }
 
 /**
- * Handwritten client for PATCH Plant Data API v3.
+ * Handwritten client for PATCH Plant Data API v3 plus the v4 blueprint endpoint.
  *
  * Every request method returns a parsed payload:
  * - JSON response: parsed JSON value
@@ -733,23 +867,59 @@ export class PatchClientV3 {
     this.accountType = accountType;
   }
 
-  async authenticateUser(payload: AuthWithPasswordBody): Promise<AuthOutputV3Body> {
-    return this.request("POST", "/api/v3/account/auth-with-password", { body: payload });
+  async authenticateUser(payload: AuthWithPasswordBody): Promise<AccountLoginOutputBody> {
+    return this.request("POST", "/api/v3/account/auth-with-password", {
+      body: payload,
+      suppressCredentials: true,
+    });
   }
 
-  async refreshUserToken(options?: RequestOptions): Promise<AuthBody> {
+  async refreshUserToken(options?: RequestOptions): Promise<AccountRefreshOutputBody> {
+    this.requireRefreshAccountType(options);
     return this.request("POST", "/api/v3/account/refresh-token", { options });
   }
 
-  async getAccountInfo(options?: RequestOptions): Promise<AccountOutputBody> {
-    return this.request("GET", "/api/v3/account/", { options });
+  async refreshUserTokenWithBody(payload: TemporaryParticipantRestore, options?: RequestOptions): Promise<AccountRefreshOutputBody> {
+    this.requireRefreshAccountType(options);
+    return this.request("POST", "/api/v3/account/refresh-token", { body: payload, options });
+  }
+
+  private requireRefreshAccountType(options?: RequestOptions): void {
+    const headers = mergeHeadersCaseInsensitive(
+      this.defaultHeaders,
+      this.authHeaders(options),
+      options?.headers
+    );
+    applyRequestHeaderOverrides(headers, options);
+    const accountTypeEntry = Object.entries(headers).find(
+      ([key]) => key.toLowerCase() === "account-type"
+    );
+    if (!accountTypeEntry || !accountTypeEntry[1].trim()) {
+      throw new Error("refreshUserToken requires Account-Type");
+    }
+  }
+
+  async signupSafetyManager(payload: SafetySignupInputBody, options?: RequestOptions): Promise<unknown> {
+    return this.request("POST", "/api/v3/account/safety-manager/signup", {
+      body: payload,
+      options,
+      suppressCredentials: true,
+    });
+  }
+
+  async getAccountInfo(options?: RequestOptions, deviceAccess?: "write" | "unlink"): Promise<AccountOutputBody> {
+    return this.request("GET", "/api/v3/account/", { query: { device_access: deviceAccess }, options });
   }
 
   async listOAuthMethods(
     query?: { provider?: string; redirect_url?: string },
     options?: RequestOptions
   ): Promise<AuthMethodsBody> {
-    return this.request("GET", "/api/v3/account/auth-methods", { query, options });
+    return this.request("GET", "/api/v3/account/auth-methods", {
+      query,
+      options,
+      suppressCredentials: true,
+    });
   }
 
   async startOAuthLogin(
@@ -765,6 +935,8 @@ export class PatchClientV3 {
       options?.headers
     );
     applyRequestHeaderOverrides(headers, options);
+    deleteHeaderCaseInsensitive(headers, "authorization");
+    deleteHeaderCaseInsensitive(headers, "account-type");
     const { signal, cleanup, timeoutSupported } = createRequestSignal(
       options?.signal,
       options?.timeoutMs
@@ -1200,6 +1372,17 @@ export class PatchClientV3 {
     });
   }
 
+  async registerAssetToPlantGuarded(
+    plantId: string,
+    payload: GuardedRegistrationBody,
+    options?: RequestOptions
+  ): Promise<GuardedRegistrationReceipt> {
+    return this.request("POST", `/api/v3/plants/${encodePath(plantId)}/registry/register-guarded`, {
+      body: payload,
+      options,
+    });
+  }
+
   async getPlantRegistrySnapshots(
     plantId: string,
     query: RegistryQuery & { date: string },
@@ -1264,38 +1447,61 @@ export class PatchClientV3 {
   async listEssTransitionLogs(plantId: string, query?: { page?: number; size?: number; sort?: string }, options?: RequestOptions): Promise<InverterLogsResponse> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/logs/ess`, { query, options }); }
   async listPlantMemos(plantId: string, options?: RequestOptions): Promise<CommentReadOutput[] | null> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/memos`, { options }); }
   async startPlantMemoThread(plantId: string, payload: CommentActionBody, options?: RequestOptions): Promise<CommentOutput> { return this.request("POST", `/api/v3/plants/${encodePath(plantId)}/memos/start_thread`, { body: payload, options }); }
-  async getPlantMemo(plantId: string, commentId: string, options?: RequestOptions): Promise<CommentOutput> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/memos/${encodePath(commentId)}`, { options }); }
+  async getPlantMemo(plantId: string, commentId: string, options?: RequestOptions): Promise<MemoThreadReadOutput> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/memos/${encodePath(commentId)}`, { options }); }
   async editPlantMemo(plantId: string, commentId: string, payload: CommentEditBody, options?: RequestOptions): Promise<CommentOutput> { return this.request("POST", `/api/v3/plants/${encodePath(plantId)}/memos/${encodePath(commentId)}/edit`, { body: payload, options }); }
   async replyPlantMemo(plantId: string, commentId: string, payload: CommentActionBody, options?: RequestOptions): Promise<CommentOutput> { return this.request("POST", `/api/v3/plants/${encodePath(plantId)}/memos/${encodePath(commentId)}/reply`, { body: payload, options }); }
   async changePlantMemoState(plantId: string, commentId: string, payload: CommentStateBody, options?: RequestOptions): Promise<CommentOutput> { return this.request("POST", `/api/v3/plants/${encodePath(plantId)}/memos/${encodePath(commentId)}/state`, { body: payload, options }); }
   async getLatestEdgeMetrics(plantId: string, query?: { asset_id?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/metrics/edge/latest`, { query, options }); }
   async uploadPlantFiles(plantId: string, input: PlantUploadInput, options?: RequestOptions): Promise<unknown> { return this.requestForm("POST", `/api/v3/plants/${encodePath(plantId)}/files`, plantForm(input), options); }
   async uploadPlantImages(plantId: string, input: PlantUploadInput, options?: RequestOptions): Promise<unknown> { return this.requestForm("POST", `/api/v3/plants/${encodePath(plantId)}/images`, plantForm(input), options); }
+  async fileUpload(input: { file: Blob; filename?: string }, options: FieldworkCommandOptions): Promise<unknown> {
+    const key = options?.idempotencyKey ?? findHeader(options?.headers, "idempotency-key");
+    if (!isIdempotencyKey(key)) throw new Error("Idempotency-Key must be 8-128 ASCII characters of A-Z, a-z, 0-9, '.', '_', ':', or '-'");
+    const form = new FormData();
+    form.append("file", input.file, input.filename);
+    return this.requestForm("POST", "/api/v3/files", form, { ...options, headers: { ...options.headers, "Idempotency-Key": key } });
+  }
+  async fileUploadStart(payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand("/api/v3/files/upload-sessions", payload, options); }
+  async fileUploadBytes(sessionId: string, uploadContext: string, uploadOffset: string | number, data: Uint8Array, options?: RequestOptions): Promise<unknown> {
+    return this.requestRaw("PATCH", `/api/v3/files/upload-sessions/${encodePath(sessionId)}/bytes`, data, { ...options, headers: { ...options?.headers, "Upload-Context": uploadContext, "Upload-Offset": String(uploadOffset) } }, "application/offset+octet-stream");
+  }
+  async fieldworkAttachmentContentHead(query: { work_id: string; object_key: string }, options?: RequestOptions): Promise<HeadResponse> { return this.requestHead("/api/v3/fieldwork/attachments/content", query, options); }
+  async fieldworkAttachmentDownloadHead(query: { work_id: string; object_key: string; expires: number | string; signature: string; thumb?: "512x512f" }, options?: RequestOptions): Promise<HeadResponse> { return this.requestHead("/api/v3/fieldwork/attachments/download", query, options, true); }
+  async fieldworkMessagesReadAll(payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand("/api/v3/fieldwork/messages/read-all", payload, options); }
+  async fieldworkWorkItemsTemplatesList(query?: { search?: string; cursor?: string; limit?: number; plant_id?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/work-items-templates", { query, options }); }
+  async fieldworkChecklistCreate(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/checklist/entries`, payload, options); }
+  async fieldworkLatestGet(workId: string, query: { scope: string; target_id?: string; include_children?: boolean }, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}/latest`, { query, options }); }
+  async fieldworkMemberDecline(workId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/members/self/decline`, { body: payload, options }); }
+  async createPanelPhotoMission(plantId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/plants/${encodePath(plantId)}/drone-inspection/panel-missions`, { body: payload, options }); }
+  async getPanelPhotoMission(plantId: string, missionId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/drone-inspection/panel-missions/${encodePath(missionId)}`, { options }); }
+  async getPanelPhotoResults(plantId: string, missionId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/drone-inspection/panel-missions/${encodePath(missionId)}/photos`, { options }); }
+  async getLatestEquipMetrics(plantId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/metrics/equip/latest`, { options }); }
+  async getPlantTasks(plantId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/plants/${encodePath(plantId)}/tasks`, { options }); }
+  async getV4PlantBlueprint(plantId: string, date: string, options?: RequestOptions): Promise<BlueprintV4Response> { return this.requestConditional(`/api/v4/plants/${encodePath(plantId)}/blueprint`, { date }, options); }
 
-  async fieldworkUploadAttachment(input: FieldworkAttachmentInput, options?: RequestOptions): Promise<unknown> { const form = new FormData(); form.append("file", input.file, input.filename); for (const key of ["work_id", "parent_kind", "parent_id", "operation", "command_key", "ordinal"] as const) form.append(key, String(input[key])); return this.requestForm("POST", "/api/v3/fieldwork/attachments", form, options); }
   async fieldworkAttachmentContent(query: { work_id: string; object_key: string }, options?: RequestOptions): Promise<Uint8Array> { return this.requestBytes("/api/v3/fieldwork/attachments/content", query, options); }
-  async fieldworkAttachmentDownload(query: { work_id: string; object_key: string; expires: number | string; signature: string }, options?: RequestOptions): Promise<Uint8Array> { return this.requestBytes("/api/v3/fieldwork/attachments/download", query, options, true); }
+  async fieldworkAttachmentDownload(query: { work_id: string; object_key: string; expires: number | string; signature: string; thumb?: "512x512f" }, options?: RequestOptions): Promise<Uint8Array> { return this.requestBytes("/api/v3/fieldwork/attachments/download", query, options, true); }
   async fieldworkReceiptGet(query: { operation: string; command_key: string; work_id?: string; plant_id?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/command-receipts", { query, options }); }
   async fieldworkEvents(query: FieldworkEventsQuery = {}, options?: RequestOptions): Promise<ReadableResponseBody> { if (query.watch === "unread" && (query.work_id || query.surface)) throw new Error("unread watch must not include work_id or surface"); return this.stream("/api/v3/fieldwork/events", query, options); }
   async fieldworkMessagePreviews(query: { work_id: string[] }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/latest-message-previews", { query, options }); }
-  async fieldworkNotificationsList(query?: { plant_id?: string; work_id?: string; unread_only?: boolean; cursor?: string; limit?: number }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/notifications", { query, options }); }
-  async fieldworkNotificationsSummary(query?: { plant_id?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/notifications/summary", { query, options }); }
-  async fieldworkNotificationArchive(notificationId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/notifications/${encodePath(notificationId)}/archive`, { body: payload, options }); }
-  async fieldworkNotificationRead(notificationId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/notifications/${encodePath(notificationId)}/read`, { body: payload, options }); }
-  async fieldworkParticipantSessionCreate(payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", "/api/v3/fieldwork/participant-sessions", { body: payload, options }); }
+  async fieldworkParticipantProfileUpdate(workId: string, payload: TemporaryParticipantProfile, options?: RequestOptions): Promise<unknown> { return this.request("PATCH", `/api/v3/fieldwork/works/${encodePath(workId)}/participant-profile`, { body: payload, options }); }
   async fieldworkPlantMemberCandidates(plantId: string, query?: { search?: string; organization_id?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/plants/${encodePath(plantId)}/member-candidates`, { query, options }); }
   async fieldworkSummaryGet(query?: { plant_id?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/summary", { query, options }); }
-  async fieldworkTemplatesList(query?: { search?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/templates", { query, options }); }
-  async fieldworkWorksList(query?: { search?: string; cursor?: string; limit?: number; plant_id?: string; status?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/works", { query, options }); }
-  async fieldworkWorkGet(workId: string, query?: { surface?: string; before?: number }, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}`, { query, options }); }
+  async fieldworkWorksList(query?: { search?: string; cursor?: string; limit?: number; plant_id?: string; status?: "all" | "active" | "completed" | "archived"; scope?: string }, options?: RequestOptions): Promise<unknown> { return this.request("GET", "/api/v3/fieldwork/works", { query, options }); }
+  async fieldworkWorkGet(workId: string, query?: { surface?: "full" | "work-list" | "conversation"; before?: string; after?: string; entry?: "latest" | "first-unread" }, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}`, { query, options }); }
   async fieldworkResourcesList(workId: string, query?: { kind?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}/resources`, { query, options }); }
+  async fieldworkTemporaryPushDispatch(payload: TemporaryPushDispatch, options?: RequestOptions): Promise<unknown> { return this.request("POST", "/api/v3/fieldwork/notifications/temporary-dispatch", { body: payload, options }); }
+  async fieldworkWorkReportGet(workId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}/report`, { options }); }
+  async fieldworkWorkReportEdit(workId: string, payload: EditWorkReportBody, options?: RequestOptions): Promise<unknown> { return this.request("PATCH", `/api/v3/fieldwork/works/${encodePath(workId)}/report`, { body: payload, options }); }
+  async fieldworkTemporaryLinkGet(workId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}/temporary-link`, { options }); }
+  async fieldworkTemporaryLinkPost(workId: string, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/temporary-link`, { options }); }
+  async fieldworkTemporaryLinkDelete(workId: string, linkId: string, options?: RequestOptions): Promise<unknown> { return this.request("DELETE", `/api/v3/fieldwork/works/${encodePath(workId)}/temporary-link`, { query: { link_id: linkId }, options }); }
   async fieldworkMessageGet(workId: string, messageId: string, options?: RequestOptions): Promise<unknown> { return this.request("GET", `/api/v3/fieldwork/works/${encodePath(workId)}/messages/${encodePath(messageId)}`, { options }); }
   async fieldworkWorkCreate(payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand("/api/v3/fieldwork/works", payload, options); }
   async fieldworkWorkArchive(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/archive`, payload, options); }
   async fieldworkWorkClone(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/clone`, payload, options); }
   async fieldworkWorkClose(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/close`, payload, options); }
-  async fieldworkItemCreate(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items`, payload, options); }
-  async fieldworkItemComplete(workId: string, itemId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/complete`, payload, options); }
+  async fieldworkItemAnswer(workId: string, itemId: string, payload: FieldworkItemAnswerBody, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/response`, payload, options); }
   async fieldworkItemMapReferenceAdd(workId: string, itemId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/map-references/add`, payload, options); }
   async fieldworkItemMapReferencesSync(workId: string, itemId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/map-references/sync`, payload, options); }
   async fieldworkItemMapReferenceRemove(workId: string, itemId: string, mapRefId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/map-references/${encodePath(mapRefId)}/remove`, payload, options); }
@@ -1305,7 +1511,6 @@ export class PatchClientV3 {
   async fieldworkItemPhotoMove(workId: string, itemId: string, photoId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/photos/${encodePath(photoId)}/move`, payload, options); }
   async fieldworkItemPhotoRemove(workId: string, itemId: string, photoId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/photos/${encodePath(photoId)}/remove`, payload, options); }
   async fieldworkItemRemove(workId: string, itemId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/remove`, payload, options); }
-  async fieldworkItemReopen(workId: string, itemId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/reopen`, payload, options); }
   async fieldworkItemUpdate(workId: string, itemId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/items/${encodePath(itemId)}/update`, payload, options); }
   async fieldworkMessageCreate(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/messages`, payload, options); }
   async fieldworkMessagesRead(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/messages/read`, payload, options); }
@@ -1322,10 +1527,10 @@ export class PatchClientV3 {
   async fieldworkMessageUpdate(workId: string, messageId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/messages/${encodePath(messageId)}/update`, payload, options); }
   async fieldworkWorkReopen(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/reopen`, payload, options); }
   async fieldworkScheduleUpdate(workId: string, scheduleId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/schedules/${encodePath(scheduleId)}/update`, payload, options); }
-  async fieldworkSectionCreate(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/sections`, payload, options); }
   async fieldworkSectionMove(workId: string, sectionId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/sections/${encodePath(sectionId)}/move`, payload, options); }
   async fieldworkSectionRemove(workId: string, sectionId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/sections/${encodePath(sectionId)}/remove`, payload, options); }
   async fieldworkSectionRename(workId: string, sectionId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/sections/${encodePath(sectionId)}/rename`, payload, options); }
+  async fieldworkSectionAvailability(workId: string, sectionId: string, payload: PublicSectionAvailability, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/sections/${encodePath(sectionId)}/availability`, payload, options); }
   async fieldworkWorkUpdate(workId: string, payload: JsonObject, options: FieldworkCommandOptions): Promise<unknown> { return this.fieldworkCommand(`/api/v3/fieldwork/works/${encodePath(workId)}/update`, payload, options); }
   async fieldworkMemberInvite(workId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/members/invite`, { body: payload, options }); }
   async fieldworkMemberJoin(workId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/members/self/join`, { body: payload, options }); }
@@ -1333,9 +1538,8 @@ export class PatchClientV3 {
   async fieldworkMemberRemove(workId: string, memberId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/members/${encodePath(memberId)}/remove`, { body: payload, options }); }
   async fieldworkMemberResponsibleAdd(workId: string, memberId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/members/${encodePath(memberId)}/responsible/add`, { body: payload, options }); }
   async fieldworkMemberResponsibleRemove(workId: string, memberId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/members/${encodePath(memberId)}/responsible/remove`, { body: payload, options }); }
-  async fieldworkWorkSeen(workId: string, payload: JsonObject, options?: RequestOptions): Promise<unknown> { return this.request("POST", `/api/v3/fieldwork/works/${encodePath(workId)}/seen`, { body: payload, options }); }
 
-  private async fieldworkCommand(path: string, body: JsonObject, options: FieldworkCommandOptions): Promise<unknown> {
+  private async fieldworkCommand(path: string, body: object, options: FieldworkCommandOptions): Promise<unknown> {
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("fieldwork command body must be a JSON object");
     if (!options || typeof options !== "object") throw new Error("fieldwork command options are required");
     const supplied = options.idempotencyKey ?? findHeader(options.headers, "idempotency-key");
@@ -1374,12 +1578,20 @@ export class PatchClientV3 {
     }
   }
 
-  private async requestRaw<T>(method: string, path: string, body: unknown, options?: RequestOptions): Promise<T> {
+  private async requestRaw<T>(method: string, path: string, body: unknown, options?: RequestOptions, contentType?: string): Promise<T> {
     const url = this.buildUrl(path);
     const headers = mergeHeadersCaseInsensitive({ Accept: "application/json" }, this.defaultHeaders, this.authHeaders(options), options?.headers);
     applyRequestHeaderOverrides(headers, options);
-    deleteHeaderCaseInsensitive(headers, "content-type");
     deleteHeaderCaseInsensitive(headers, "content-length");
+    if (contentType) {
+      deleteHeaderCaseInsensitive(headers, "content-type");
+      headers["Content-Type"] = contentType;
+      if (body instanceof Uint8Array) {
+        headers["Content-Length"] = String(body.byteLength);
+      }
+    } else {
+      deleteHeaderCaseInsensitive(headers, "content-type");
+    }
     const { signal, cleanup, timeoutSupported } = createRequestSignal(options?.signal, options?.timeoutMs);
     try {
       if (hasRequestedTimeout(options) && !timeoutSupported) throw new Error("timeoutMs requires AbortController support in this runtime");
@@ -1417,6 +1629,58 @@ export class PatchClientV3 {
     } finally { cleanup(); }
   }
 
+  private async requestHead(path: string, query: object, options?: RequestOptions, publicUrl = false): Promise<HeadResponse> {
+    const url = this.buildUrl(path, query);
+    const headers = mergeHeadersCaseInsensitive({ Accept: "application/octet-stream" }, this.defaultHeaders, publicUrl ? {} : this.authHeaders(options), options?.headers);
+    applyRequestHeaderOverrides(headers, options);
+    if (publicUrl) {
+      deleteHeaderCaseInsensitive(headers, "authorization");
+      deleteHeaderCaseInsensitive(headers, "account-type");
+    }
+    const { signal, cleanup, timeoutSupported } = createRequestSignal(options?.signal, options?.timeoutMs);
+    try {
+      if (hasRequestedTimeout(options) && !timeoutSupported) throw new Error("timeoutMs requires AbortController support in this runtime");
+      const response = await this.fetchFn(url.toString(), { method: "HEAD", headers, redirect: "manual", ...(signal ? { signal } : {}) });
+      if (response.status !== 200 && response.status !== 206 && response.status !== 416) {
+        throw new PatchClientError(response.status, await parseResponse(response, this.maxResponseBytes), undefined, { method: "HEAD", url: url.toString() });
+      }
+      const length = response.headers.get("content-length");
+      return {
+        status: response.status,
+        contentLength: length === null ? null : Number(length),
+        contentRange: response.headers.get("content-range"),
+        acceptRanges: response.headers.get("accept-ranges"),
+        etag: response.headers.get("etag"),
+      };
+    } catch (err) {
+      if (err instanceof PatchClientError) throw err;
+      const error = new PatchClientError(0, null, `PATCH API request failed: HEAD ${url.toString()}`, { method: "HEAD", url: url.toString() });
+      (error as Error & { cause?: unknown }).cause = err;
+      throw error;
+    } finally { cleanup(); }
+  }
+
+  private async requestConditional(path: string, query: object, options?: RequestOptions): Promise<BlueprintV4Response> {
+    const url = this.buildUrl(path, query);
+    const headers = mergeHeadersCaseInsensitive({ Accept: "application/json" }, this.defaultHeaders, this.authHeaders(options), options?.headers);
+    applyRequestHeaderOverrides(headers, options);
+    const { signal, cleanup, timeoutSupported } = createRequestSignal(options?.signal, options?.timeoutMs);
+    try {
+      if (hasRequestedTimeout(options) && !timeoutSupported) throw new Error("timeoutMs requires AbortController support in this runtime");
+      const response = await this.fetchFn(url.toString(), { method: "GET", headers, redirect: "manual", ...(signal ? { signal } : {}) });
+      const payload = await parseResponse(response, this.maxResponseBytes);
+      if (response.status !== 304 && !response.ok) {
+        throw new PatchClientError(response.status, payload, undefined, { method: "GET", url: url.toString() });
+      }
+      return { status: response.status, etag: response.headers.get("etag"), body: payload };
+    } catch (err) {
+      if (err instanceof PatchClientError) throw err;
+      const error = new PatchClientError(0, null, `PATCH API request failed: GET ${url.toString()}`, { method: "GET", url: url.toString() });
+      (error as Error & { cause?: unknown }).cause = err;
+      throw error;
+    } finally { cleanup(); }
+  }
+
   private async request<T>(method: string, path: string, input: RequestInput = {}): Promise<T> {
     const url = this.buildUrl(path, input.query);
     const headers = mergeHeadersCaseInsensitive(
@@ -1426,6 +1690,10 @@ export class PatchClientV3 {
       input.options?.headers
     );
     applyRequestHeaderOverrides(headers, input.options);
+    if (input.suppressCredentials) {
+      deleteHeaderCaseInsensitive(headers, "authorization");
+      deleteHeaderCaseInsensitive(headers, "account-type");
+    }
 
     const init: FetchInit = { method, headers };
 

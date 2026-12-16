@@ -213,6 +213,111 @@ async fn events_honor_configured_timeout_for_headers_and_idle_reads() {
 }
 
 #[tokio::test]
+async fn temporary_refresh_sends_account_type_and_returns_restore_body() {
+    let (url, task) = server(
+        |req| {
+            assert!(req.starts_with("POST /api/v3/account/refresh-token "));
+            let headers = req.to_ascii_lowercase();
+            assert!(headers.contains("authorization: bearer participant-token\r\n"));
+            assert!(headers.contains("account-type: temporary\r\n"));
+            assert!(req.ends_with("{\"work_id\":\"work-1\"}"));
+        },
+        200,
+        "{\"token\":\"new-token\",\"name\":\"participant\",\"session\":{\"access_token\":\"session-token\"},\"temporary_access\":{\"access_token\":\"temp-token\",\"organization_id\":\"org-1\",\"plant_id\":\"plant-1\",\"plant_name\":\"Plant\",\"work_id\":null}}",
+    );
+    let client = Client::new(&url).unwrap();
+    client
+        .set_access_token("participant-token", Some("temporary"))
+        .await
+        .unwrap();
+    let refreshed = client
+        .refresh_token_with_body(&json!({"work_id": "work-1"}))
+        .await
+        .unwrap();
+    assert_eq!(refreshed.token, "new-token");
+    assert_eq!(refreshed.name, "participant");
+    assert!(refreshed.session.is_some());
+    assert_eq!(
+        refreshed.temporary_access.unwrap().access_token,
+        "temp-token"
+    );
+    task.join().unwrap();
+}
+
+#[tokio::test]
+async fn refresh_requires_account_type() {
+    let client = Client::new("http://127.0.0.1:1").unwrap();
+    client
+        .set_access_token("participant-token", None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        client.refresh_token().await,
+        Err(Error::InvalidPath(_))
+    ));
+    assert!(matches!(
+        client
+            .refresh_token_with_body(&json!({"work_id": "work-1"}))
+            .await,
+        Err(Error::InvalidPath(_))
+    ));
+}
+
+#[tokio::test]
+async fn registry_filters_accept_router_and_insolation_sensor() {
+    let (url, task) = server(
+        |req| {
+            assert!(req.starts_with("GET /api/v3/plants/plant-1/registry/logs?"));
+            assert!(req.contains("asset_type=router"));
+            assert!(req.contains("map_type=insolation_sensor"));
+        },
+        200,
+        "[]",
+    );
+    let client = Client::new(&url).unwrap();
+    client
+        .set_access_token("manager-token", Some("manager"))
+        .await
+        .unwrap();
+    let records = client
+        .get_registry_logs_v3(
+            "plant-1",
+            "2026-01-01",
+            None,
+            None,
+            Some("router"),
+            Some("insolation_sensor"),
+        )
+        .await
+        .unwrap();
+    assert!(records.is_some());
+    assert!(records.unwrap().is_empty());
+    task.join().unwrap();
+}
+
+#[tokio::test]
+async fn message_previews_join_repeated_work_ids_with_commas() {
+    let (url, task) = server(
+        |req| {
+            assert!(req.starts_with("GET /api/v3/fieldwork/latest-message-previews?"));
+            assert!(req.contains("work_id=w1%2Cw2"));
+        },
+        200,
+        "{}",
+    );
+    let client = Client::new(&url).unwrap();
+    client
+        .set_access_token("manager-token", Some("manager"))
+        .await
+        .unwrap();
+    client
+        .fieldwork_message_previews_v3(&[("work_id", "w1"), ("work_id", "w2")])
+        .await
+        .unwrap();
+    task.join().unwrap();
+}
+
+#[tokio::test]
 async fn required_parameters_fail_before_network() {
     let client = Client::new("http://127.0.0.1:1").unwrap();
     for key in ["short", "bad key with spaces", "invalid\r\nheader"] {

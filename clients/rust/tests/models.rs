@@ -1,8 +1,8 @@
 use patch_client::model::{
-    AuthBody, AuthMethodsBody, AuthOutputV3Body, AuthWithPasswordBody, CommentOutput,
-    CommentReadOutput, CreateOrgMemberRequest, CreatePlantInput, ErrorModel,
+    AccountRefreshOutputBody, AuthMethodsBody, AuthOutputV3Body, AuthWithPasswordBody,
+    CommentOutput, CommentReadOutput, CreateOrgMemberRequest, CreatePlantInput, ErrorModel,
     ListOutputModuleItemBody, MetricsBody, OrgAddPermissionInputBody, OrgAddPermissionOutputBody,
-    OrgInfo, PlantBody, RegistryOutputBody, StatPoint,
+    OrgInfo, PlantBody, RegistryOutputBody, StatPoint, TemporaryLinkAccess,
 };
 use std::collections::HashMap;
 
@@ -406,10 +406,12 @@ fn auth_models_redact_secrets_in_debug_output() {
     assert!(!login_dbg.contains("pw-123"));
     assert!(login_dbg.contains("<redacted>"));
 
-    let auth = AuthBody {
+    let auth = AccountRefreshOutputBody {
         schema: None,
         token: "tok-xyz".to_string(),
         name: "manager".to_string(),
+        session: None,
+        temporary_access: None,
     };
     let auth_dbg = format!("{auth:?}");
     assert!(!auth_dbg.contains("tok-xyz"));
@@ -423,7 +425,8 @@ fn auth_body_allows_schema_but_rejects_unknown_keys() {
         "token": "tok-xyz",
         "name": "manager"
     }"#;
-    let body: AuthBody = serde_json::from_str(ok_json).expect("$schema should be accepted");
+    let body: AccountRefreshOutputBody =
+        serde_json::from_str(ok_json).expect("$schema should be accepted");
     assert_eq!(
         body.schema.as_deref(),
         Some("https://patch-api.conalog.com/schemas/AuthBody.json")
@@ -434,7 +437,51 @@ fn auth_body_allows_schema_but_rejects_unknown_keys() {
         "name": "manager",
         "extra": true
     }"#;
-    serde_json::from_str::<AuthBody>(unknown_json).expect_err("unknown keys must fail");
+    serde_json::from_str::<AccountRefreshOutputBody>(unknown_json)
+        .expect_err("unknown keys must fail");
+}
+
+#[test]
+fn account_refresh_debug_redacts_session_and_temporary_access_tokens() {
+    let json = r#"{
+        "token": "top-token",
+        "name": "participant",
+        "session": {"access_token": "session-token"},
+        "temporary_access": {
+            "access_token": "temporary-token",
+            "organization_id": "org-1",
+            "plant_id": "plant-1",
+            "plant_name": "Plant",
+            "work_id": "work-1"
+        }
+    }"#;
+    let model: AccountRefreshOutputBody = serde_json::from_str(json).unwrap();
+    let debug = format!("{model:?}");
+    assert!(!debug.contains("top-token"));
+    assert!(!debug.contains("session-token"));
+    assert!(!debug.contains("temporary-token"));
+    assert!(debug.contains("<redacted>"));
+}
+
+#[test]
+fn temporary_link_access_requires_present_nullable_work_id() {
+    let missing = r#"{
+        "access_token": "token",
+        "organization_id": "org-1",
+        "plant_id": "plant-1",
+        "plant_name": "Plant"
+    }"#;
+    serde_json::from_str::<TemporaryLinkAccess>(missing).expect_err("missing work_id must fail");
+
+    let present_null = r#"{
+        "access_token": "token",
+        "organization_id": "org-1",
+        "plant_id": "plant-1",
+        "plant_name": "Plant",
+        "work_id": null
+    }"#;
+    let model: TemporaryLinkAccess = serde_json::from_str(present_null).unwrap();
+    assert!(model.work_id.is_none());
 }
 
 #[test]
@@ -934,6 +981,7 @@ fn comment_read_output_accepts_nullable_image_and_map_arrays() {
         },
         "created": "2026-01-01T00:00:00Z",
         "updated": "2026-01-01T00:00:00Z",
+        "is_pinned": false,
         "images": null,
         "map_ids": null
     }"#;
@@ -953,6 +1001,7 @@ fn comment_read_output_accepts_nullable_image_and_map_arrays() {
         },
         "created": "2026-01-01T00:00:00Z",
         "updated": "2026-01-01T00:00:00Z",
+        "is_pinned": false,
         "images": ["img-1"],
         "map_ids": ["map-1"]
     }"#;
@@ -975,6 +1024,7 @@ fn comment_output_accepts_nullable_image_and_map_arrays() {
         },
         "created": "2026-01-01T00:00:00Z",
         "updated": "2026-01-01T00:00:00Z",
+        "is_pinned": false,
         "images": null,
         "map_ids": null
     }"#;
@@ -994,6 +1044,7 @@ fn comment_output_accepts_nullable_image_and_map_arrays() {
         },
         "created": "2026-01-01T00:00:00Z",
         "updated": "2026-01-01T00:00:00Z",
+        "is_pinned": false,
         "images": ["img-1"],
         "map_ids": ["map-1"]
     }"#;

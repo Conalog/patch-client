@@ -229,22 +229,46 @@ impl Client {
         &self,
         query: &[(&str, &str)],
     ) -> Result<serde_json::Value> {
-        let mut url = self.url("api/v3/fieldwork/latest-message-previews")?;
-        if !query.iter().any(|(k, v)| *k == "work_id" && !v.is_empty()) {
+        let mut work_ids = Vec::new();
+        let mut other_query = Vec::new();
+        for (key, value) in query {
+            if *key == "work_id" {
+                if value.is_empty() {
+                    return Err(Error::InvalidPath("missing work_id".into()));
+                }
+                work_ids.push(*value);
+            } else {
+                other_query.push((*key, *value));
+            }
+        }
+        if work_ids.is_empty() {
             return Err(Error::InvalidPath("missing work_id".into()));
         }
-        url.query_pairs_mut().extend_pairs(query.iter().copied());
+        let mut url = self.url("api/v3/fieldwork/latest-message-previews")?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            for (key, value) in other_query {
+                pairs.append_pair(key, value);
+            }
+            pairs.append_pair("work_id", &work_ids.join(","));
+        }
         let req = self.v3_request(Method::GET, url, true, false).await?;
         Self::v3_json_response(req.send().await?).await
     }
 
-    /// POST /api/v3/fieldwork/participant-sessions
-    pub async fn fieldwork_participant_session_create_v3(
+    /// PATCH /api/v3/fieldwork/works/{work_id}/participant-profile
+    pub async fn fieldwork_participant_profile_update_v3(
         &self,
+        work_id: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value> {
-        let url = self.url("api/v3/fieldwork/participant-sessions")?;
-        let mut req = self.v3_request(Method::POST, url, true, false).await?;
+        let path = format!(
+            "api/v3/fieldwork/works/{}/participant-profile",
+            Self::encode_path_segment(work_id)
+        );
+        let mut req = self
+            .v3_request(Method::PATCH, self.url(&path)?, true, false)
+            .await?;
         req = req.json(body);
         Self::v3_json_response(req.send().await?).await
     }
@@ -374,8 +398,8 @@ impl Client {
         Self::v3_json_response(req.send().await?).await
     }
 
-    /// POST /api/v3/fieldwork/works/{work_id}/items/{item_id}/complete
-    pub async fn fieldwork_item_complete_v3(
+    /// POST /api/v3/fieldwork/works/{work_id}/items/{item_id}/response
+    pub async fn fieldwork_item_answer_v3(
         &self,
         work_id: &str,
         item_id: &str,
@@ -383,7 +407,7 @@ impl Client {
         command_key: &str,
     ) -> Result<serde_json::Value> {
         let path = format!(
-            "api/v3/fieldwork/works/{}/items/{}/complete",
+            "api/v3/fieldwork/works/{}/items/{}/response",
             Self::encode_path_segment(work_id),
             Self::encode_path_segment(item_id)
         );
@@ -579,27 +603,6 @@ impl Client {
     ) -> Result<serde_json::Value> {
         let path = format!(
             "api/v3/fieldwork/works/{}/items/{}/remove",
-            Self::encode_path_segment(work_id),
-            Self::encode_path_segment(item_id)
-        );
-        let url = self.url(&path)?;
-        let mut req = self.v3_request(Method::POST, url, true, false).await?;
-        Self::validate_command_key(command_key)?;
-        req = req.header("Idempotency-Key", command_key);
-        req = req.json(body);
-        Self::v3_json_response(req.send().await?).await
-    }
-
-    /// POST /api/v3/fieldwork/works/{work_id}/items/{item_id}/reopen
-    pub async fn fieldwork_item_reopen_v3(
-        &self,
-        work_id: &str,
-        item_id: &str,
-        body: &serde_json::Value,
-        command_key: &str,
-    ) -> Result<serde_json::Value> {
-        let path = format!(
-            "api/v3/fieldwork/works/{}/items/{}/reopen",
             Self::encode_path_segment(work_id),
             Self::encode_path_segment(item_id)
         );
@@ -1058,6 +1061,100 @@ impl Client {
         Self::v3_json_response(req.send().await?).await
     }
 
+    /// POST /api/v3/fieldwork/notifications/temporary-dispatch
+    pub async fn fieldwork_temporary_push_dispatch_v3(
+        &self,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let req = self
+            .v3_request(
+                Method::POST,
+                self.url("api/v3/fieldwork/notifications/temporary-dispatch")?,
+                true,
+                false,
+            )
+            .await?
+            .json(body);
+        Self::v3_json_response(req.send().await?).await
+    }
+
+    /// GET /api/v3/fieldwork/works/{work_id}/report
+    pub async fn fieldwork_work_report_get_v3(&self, work_id: &str) -> Result<serde_json::Value> {
+        let path = format!(
+            "api/v3/fieldwork/works/{}/report",
+            Self::encode_path_segment(work_id)
+        );
+        let req = self
+            .v3_request(Method::GET, self.url(&path)?, true, false)
+            .await?;
+        Self::v3_json_response(req.send().await?).await
+    }
+
+    /// PATCH /api/v3/fieldwork/works/{work_id}/report
+    pub async fn fieldwork_work_report_edit_v3(
+        &self,
+        work_id: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let path = format!(
+            "api/v3/fieldwork/works/{}/report",
+            Self::encode_path_segment(work_id)
+        );
+        let req = self
+            .v3_request(Method::PATCH, self.url(&path)?, true, false)
+            .await?
+            .json(body);
+        Self::v3_json_response(req.send().await?).await
+    }
+
+    /// GET /api/v3/fieldwork/works/{work_id}/temporary-link
+    pub async fn fieldwork_temporary_link_get_v3(
+        &self,
+        work_id: &str,
+    ) -> Result<serde_json::Value> {
+        let path = format!(
+            "api/v3/fieldwork/works/{}/temporary-link",
+            Self::encode_path_segment(work_id)
+        );
+        let req = self
+            .v3_request(Method::GET, self.url(&path)?, true, false)
+            .await?;
+        Self::v3_json_response(req.send().await?).await
+    }
+
+    /// POST /api/v3/fieldwork/works/{work_id}/temporary-link
+    pub async fn fieldwork_temporary_link_post_v3(
+        &self,
+        work_id: &str,
+    ) -> Result<serde_json::Value> {
+        let path = format!(
+            "api/v3/fieldwork/works/{}/temporary-link",
+            Self::encode_path_segment(work_id)
+        );
+        let req = self
+            .v3_request(Method::POST, self.url(&path)?, true, false)
+            .await?;
+        Self::v3_json_response(req.send().await?).await
+    }
+
+    /// DELETE /api/v3/fieldwork/works/{work_id}/temporary-link (with link_id query)
+    pub async fn fieldwork_temporary_link_delete_v3(
+        &self,
+        work_id: &str,
+        link_id: &str,
+    ) -> Result<serde_json::Value> {
+        if link_id.is_empty() {
+            return Err(Error::InvalidPath("missing link_id".into()));
+        }
+        let path = format!(
+            "api/v3/fieldwork/works/{}/temporary-link",
+            Self::encode_path_segment(work_id)
+        );
+        let url = self.url_with_query(&path, &[("link_id", link_id.to_string())])?;
+        let req = self.v3_request(Method::DELETE, url, true, false).await?;
+        Self::v3_json_response(req.send().await?).await
+    }
+
     /// POST /api/v3/fieldwork/works/{work_id}/schedules/{schedule_id}/update
     pub async fn fieldwork_schedule_update_v3(
         &self,
@@ -1136,6 +1233,28 @@ impl Client {
         );
         let url = self.url(&path)?;
         let mut req = self.v3_request(Method::POST, url, true, false).await?;
+        Self::validate_command_key(command_key)?;
+        req = req.header("Idempotency-Key", command_key);
+        req = req.json(body);
+        Self::v3_json_response(req.send().await?).await
+    }
+
+    /// POST /api/v3/fieldwork/works/{work_id}/sections/{section_id}/availability
+    pub async fn fieldwork_section_availability_v3(
+        &self,
+        work_id: &str,
+        section_id: &str,
+        body: &serde_json::Value,
+        command_key: &str,
+    ) -> Result<serde_json::Value> {
+        let path = format!(
+            "api/v3/fieldwork/works/{}/sections/{}/availability",
+            Self::encode_path_segment(work_id),
+            Self::encode_path_segment(section_id)
+        );
+        let mut req = self
+            .v3_request(Method::POST, self.url(&path)?, true, false)
+            .await?;
         Self::validate_command_key(command_key)?;
         req = req.header("Idempotency-Key", command_key);
         req = req.json(body);

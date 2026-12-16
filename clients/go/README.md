@@ -1,6 +1,6 @@
 # patch-client (Go)
 
-Handwritten Go client for PATCH Plant Data API v3.
+Handwritten Go client for PATCH Plant Data API v3 plus the v4 blueprint endpoint.
 
 ## Usage
 
@@ -12,11 +12,14 @@ client.SetAccountType(patchclient.AccountTypeManager)
 plants, err := client.GetPlantList(ctx, map[string]string{"page": "0", "size": "20"}, nil)
 blueprints, err := client.ListPlantBlueprints(ctx, "unw4id41ud2p0wt", nil)
 weather, err := client.GetPlantWeatherForecast(ctx, "unw4id41ud2p0wt", map[string]string{"days": "7"}, nil)
+blueprint, err := client.GetV4PlantBlueprint(ctx, "unw4id41ud2p0wt", "2026-01-01", &patchclient.RequestOptions{Headers: map[string]string{"If-None-Match": "\"v1\""}})
 redirect, err := client.StartOAuthLogin(ctx, "google", "myscheme://callback", nil)
 ```
 
 Most methods return decoded JSON as `any`; `StartOAuthLogin` returns the 302
 `Location` header without following the redirect.
+`GetV4PlantBlueprint` returns status, `ETag`, and an optional decoded body so a
+`304 Not Modified` remains a successful cache result instead of an error.
 
 ## Fieldwork
 

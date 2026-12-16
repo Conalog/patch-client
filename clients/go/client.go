@@ -13,6 +13,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,7 +58,22 @@ type OAuthLoginRedirect struct {
 	Location string
 }
 
+type HeadResponse struct {
+	StatusCode    int
+	ContentLength int64
+	ContentRange  string
+	AcceptRanges  string
+	ETag          string
+}
+
+type BlueprintV4Response struct {
+	StatusCode int
+	ETag       string
+	Body       any
+}
+
 const defaultMaxResponseBytes int64 = 10 << 20
+const maxFileUploadChunkBytes = 8 << 20
 const maxInt64 = int64(^uint64(0) >> 1)
 
 var fallbackHTTPClient = &http.Client{Timeout: 30 * time.Second}
@@ -149,11 +165,33 @@ func (c *Client) AuthenticateUser(ctx context.Context, payload any) (any, error)
 }
 
 func (c *Client) RefreshUserToken(ctx context.Context, opts *RequestOptions) (any, error) {
-	return c.doJSON(ctx, http.MethodPost, "/api/v3/account/refresh-token", nil, nil, opts)
+	return c.RefreshUserTokenWithBody(ctx, nil, opts)
+}
+
+func (c *Client) RefreshUserTokenWithBody(ctx context.Context, payload any, opts *RequestOptions) (any, error) {
+	headers := c.mergeHeaders(opts)
+	if (opts != nil && opts.OmitAccountType) || headers["Account-Type"] == "" {
+		return nil, fmt.Errorf("refresh-token requires Account-Type")
+	}
+	return c.doJSON(ctx, http.MethodPost, "/api/v3/account/refresh-token", nil, payload, opts)
 }
 
 func (c *Client) GetAccountInfo(ctx context.Context, opts *RequestOptions) (any, error) {
 	return c.doJSON(ctx, http.MethodGet, "/api/v3/account/", nil, nil, opts)
+}
+
+func (c *Client) GetAccountInfoWithDeviceAccess(ctx context.Context, deviceAccess string, opts *RequestOptions) (any, error) {
+	if deviceAccess != "" && deviceAccess != "write" && deviceAccess != "unlink" {
+		return nil, fmt.Errorf("device_access must be 'write' or 'unlink'")
+	}
+	return c.doJSON(ctx, http.MethodGet, "/api/v3/account/", map[string]string{"device_access": deviceAccess}, nil, opts)
+}
+
+func (c *Client) SignupSafetyManager(ctx context.Context, payload any, opts *RequestOptions) (any, error) {
+	if payload == nil {
+		return nil, fmt.Errorf("request body is required")
+	}
+	return c.doJSONNoAuth(ctx, http.MethodPost, "/api/v3/account/safety-manager/signup", nil, payload, opts)
 }
 
 func (c *Client) ListOAuthMethods(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
@@ -422,6 +460,14 @@ func (c *Client) RegisterAssetToPlant(ctx context.Context, plantID string, paylo
 	return c.doJSON(ctx, http.MethodPost, path, nil, payload, opts)
 }
 
+func (c *Client) RegisterAssetToPlantGuarded(ctx context.Context, plantID string, payload any, opts *RequestOptions) (any, error) {
+	if payload == nil {
+		return nil, fmt.Errorf("request body is required")
+	}
+	path := fmt.Sprintf("/api/v3/plants/%s/registry/register-guarded", encodePath(plantID))
+	return c.doJSON(ctx, http.MethodPost, path, nil, payload, opts)
+}
+
 func (c *Client) GetPlantRegistrySnapshots(ctx context.Context, plantID string, date string, query map[string]string, opts *RequestOptions) (any, error) {
 	path := fmt.Sprintf("/api/v3/plants/%s/registry/snapshots", encodePath(plantID))
 	return c.doJSON(ctx, http.MethodGet, path, queryWithDate(query, date), nil, opts)
@@ -445,6 +491,190 @@ func (c *Client) GetPlantWeatherForecast(ctx context.Context, plantID string, qu
 func (c *Client) GetPlantWeatherObserved(ctx context.Context, plantID string, date string, query map[string]string, opts *RequestOptions) (any, error) {
 	path := fmt.Sprintf("/api/v3/plants/%s/weather/observed", encodePath(plantID))
 	return c.doJSON(ctx, http.MethodGet, path, queryWithDate(query, date), nil, opts)
+}
+
+func (c *Client) FileUpload(ctx context.Context, commandKey, filename string, file io.Reader, opts *RequestOptions) (any, error) {
+	keyOpts, err := withCommandKey(opts, commandKey)
+	if err != nil {
+		return nil, err
+	}
+	return c.doMultipart(ctx, "/api/v3/files", nil, "file", filename, file, keyOpts, true)
+}
+
+func (c *Client) FileUploadStart(ctx context.Context, payload any, commandKey string, opts *RequestOptions) (any, error) {
+	keyOpts, err := withCommandKey(opts, commandKey)
+	if err != nil {
+		return nil, err
+	}
+	if payload == nil {
+		return nil, fmt.Errorf("upload request body is required")
+	}
+	return c.doJSONFieldwork(ctx, http.MethodPost, "/api/v3/files/upload-sessions", nil, payload, keyOpts)
+}
+
+func (c *Client) FileUploadBytes(ctx context.Context, sessionID, uploadContext, uploadOffset string, data []byte, opts *RequestOptions) (any, error) {
+	if sessionID == "" || uploadContext == "" || uploadOffset == "" {
+		return nil, fmt.Errorf("session_id, Upload-Context, and Upload-Offset are required")
+	}
+	if len([]rune(uploadContext)) > 8192 {
+		return nil, fmt.Errorf("Upload-Context must be at most 8192 characters")
+	}
+	offset, err := strconv.ParseInt(uploadOffset, 10, 64)
+	if err != nil || offset < 0 {
+		return nil, fmt.Errorf("Upload-Offset must be a non-negative integer")
+	}
+	if len(data) < 1 || len(data) > maxFileUploadChunkBytes {
+		return nil, fmt.Errorf("upload byte chunk must contain 1 to %d bytes", maxFileUploadChunkBytes)
+	}
+	path := "/api/v3/files/upload-sessions/" + encodePath(sessionID) + "/bytes"
+	return c.doJSON(ctx, http.MethodPatch, path, nil, rawBody{
+		data:        data,
+		contentType: "application/offset+octet-stream",
+		headers: map[string]string{
+			"Upload-Context": uploadContext,
+			"Upload-Offset":  strconv.FormatInt(offset, 10),
+		},
+	}, opts)
+}
+
+func (c *Client) CreatePanelPhotoMission(ctx context.Context, plantID string, payload any, opts *RequestOptions) (any, error) {
+	return c.doJSON(ctx, http.MethodPost, "/api/v3/plants/"+encodePath(plantID)+"/drone-inspection/panel-missions", nil, payload, opts)
+}
+
+func (c *Client) GetPanelPhotoMission(ctx context.Context, plantID, missionID string, opts *RequestOptions) (any, error) {
+	return c.doJSON(ctx, http.MethodGet, "/api/v3/plants/"+encodePath(plantID)+"/drone-inspection/panel-missions/"+encodePath(missionID), nil, nil, opts)
+}
+
+func (c *Client) GetPanelPhotoResults(ctx context.Context, plantID, missionID string, opts *RequestOptions) (any, error) {
+	return c.doJSON(ctx, http.MethodGet, "/api/v3/plants/"+encodePath(plantID)+"/drone-inspection/panel-missions/"+encodePath(missionID)+"/photos", nil, nil, opts)
+}
+
+func (c *Client) GetLatestEquipMetrics(ctx context.Context, plantID string, opts *RequestOptions) (any, error) {
+	return c.doJSON(ctx, http.MethodGet, "/api/v3/plants/"+encodePath(plantID)+"/metrics/equip/latest", nil, nil, opts)
+}
+
+func (c *Client) GetPlantTasks(ctx context.Context, plantID string, opts *RequestOptions) (any, error) {
+	return c.doJSON(ctx, http.MethodGet, "/api/v3/plants/"+encodePath(plantID)+"/tasks", nil, nil, opts)
+}
+
+func (c *Client) GetV4PlantBlueprint(ctx context.Context, plantID, date string, opts *RequestOptions) (*BlueprintV4Response, error) {
+	if date == "" {
+		return nil, fmt.Errorf("date is required")
+	}
+	path := fmt.Sprintf("/api/v4/plants/%s/blueprint", encodePath(plantID))
+	target, err := c.buildURL(path, map[string]string{"date": date})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(nonNilContext(ctx), http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	headers := c.mergeHeaders(opts)
+	if opts != nil && opts.OmitAccountType {
+		delete(headers, "Account-Type")
+	}
+	if headers["Account-Type"] == "" {
+		return nil, fmt.Errorf("Account-Type is required for v4 plant blueprint")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "application/json")
+	}
+	if c.shouldBlockInsecureRequest(target) {
+		return nil, fmt.Errorf("refusing to send request over insecure transport")
+	}
+	resp, err := withRedirectsDisabled(c.httpClient()).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return &BlueprintV4Response{StatusCode: resp.StatusCode, ETag: resp.Header.Get("ETag")}, nil
+	}
+	payload, overflowed, err := readBodyWithLimit(resp.Body, c.responseLimit())
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, &PatchClientError{Method: http.MethodGet, URL: target, StatusCode: resp.StatusCode, Body: string(payload)}
+	}
+	if overflowed {
+		return nil, fmt.Errorf("response body exceeds %d bytes", c.responseLimit())
+	}
+	var body any
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &body); err != nil {
+			return nil, err
+		}
+	}
+	return &BlueprintV4Response{StatusCode: resp.StatusCode, ETag: resp.Header.Get("ETag"), Body: body}, nil
+}
+
+func (c *Client) doHEAD(ctx context.Context, path string, query map[string]string, opts *RequestOptions, authenticated bool) (*HeadResponse, error) {
+	target, err := c.buildURL(path, query)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(nonNilContext(ctx), http.MethodHead, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	headers := c.mergeHeaders(opts)
+	if opts != nil && opts.OmitAccountType {
+		delete(headers, "Account-Type")
+	}
+	if !authenticated {
+		suppressAuthHeaders(headers)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if c.shouldBlockInsecureRequest(target) {
+		return nil, fmt.Errorf("refusing to send request over insecure transport")
+	}
+	resp, err := withRedirectsDisabled(c.httpClient()).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusRequestedRangeNotSatisfiable {
+		payload, _, readErr := readBodyWithLimit(resp.Body, c.responseLimit())
+		if readErr != nil {
+			return nil, readErr
+		}
+		return nil, &PatchClientError{Method: http.MethodHead, URL: target, StatusCode: resp.StatusCode, Body: string(payload)}
+	}
+	return &HeadResponse{
+		StatusCode:    resp.StatusCode,
+		ContentLength: resp.ContentLength,
+		ContentRange:  resp.Header.Get("Content-Range"),
+		AcceptRanges:  resp.Header.Get("Accept-Ranges"),
+		ETag:          resp.Header.Get("ETag"),
+	}, nil
+}
+
+func withCommandKey(opts *RequestOptions, key string) (*RequestOptions, error) {
+	if !idempotencyKeyPattern.MatchString(key) {
+		return nil, fmt.Errorf("Idempotency-Key must match %s", idempotencyKeyPattern.String())
+	}
+	next := &RequestOptions{}
+	if opts != nil {
+		*next = *opts
+		next.Headers = cloneMap(opts.Headers)
+	}
+	if next.Headers == nil {
+		next.Headers = map[string]string{}
+	}
+	for k := range next.Headers {
+		if strings.EqualFold(k, "Idempotency-Key") {
+			delete(next.Headers, k)
+		}
+	}
+	next.Headers["Idempotency-Key"] = key
+	return next, nil
 }
 
 func (c *Client) doJSON(
@@ -501,11 +731,17 @@ func (c *Client) doJSONWithAuth(
 	contentType := ""
 	hasBody := false
 	multipartUpload := false
+	rawHeaders := map[string]string{}
 	if multipart, ok := jsonBody.(multipartBody); ok {
 		body = multipart.reader
 		contentType = multipart.contentType
 		hasBody = true
 		multipartUpload = true
+	} else if raw, ok := jsonBody.(rawBody); ok {
+		body = bytes.NewReader(raw.data)
+		contentType = raw.contentType
+		hasBody = true
+		rawHeaders = raw.headers
 	} else if jsonBody != nil {
 		encoded, marshalErr := json.Marshal(jsonBody)
 		if marshalErr != nil {
@@ -520,7 +756,7 @@ func (c *Client) doJSONWithAuth(
 	if err != nil {
 		return nil, err
 	}
-	if hasBody && (fieldwork || multipartUpload) {
+	if hasBody && (fieldwork || multipartUpload || len(rawHeaders) > 0) {
 		req.GetBody = nil
 	}
 
@@ -536,6 +772,9 @@ func (c *Client) doJSONWithAuth(
 	}
 	if contentType != "" {
 		headers["Content-Type"] = contentType
+	}
+	for k, v := range rawHeaders {
+		headers[k] = v
 	}
 
 	for k, v := range headers {
@@ -630,6 +869,12 @@ func (c *Client) doMultipart(ctx context.Context, path string, fields map[string
 type multipartBody struct {
 	reader      io.Reader
 	contentType string
+}
+
+type rawBody struct {
+	data        []byte
+	contentType string
+	headers     map[string]string
 }
 
 func (c *Client) doRedirectNoAuth(ctx context.Context, path string, query map[string]string, opts *RequestOptions) (*OAuthLoginRedirect, error) {
