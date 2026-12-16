@@ -13,6 +13,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "account_type": {
+            "type": "string"
+          },
           "email": {
             "description": "The email address of the user. Only available for 'manager' account types.",
             "examples": [
@@ -83,11 +86,18 @@
             "readOnly": true,
             "type": "string"
           },
+          "account_type": {
+            "type": "string"
+          },
           "email": {
             "description": "The email address of the user. Only available for 'manager' account types.",
             "examples": [
               "manager@example.com"
             ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Verified identity for a device-access lookup.",
             "type": "string"
           },
           "metadata": {
@@ -425,6 +435,15 @@
           "date",
           "data"
         ],
+        "type": "object"
+      },
+      "ChecklistEvidenceConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "photo_required": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ChecklistResumeCreation": {
@@ -897,6 +916,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "account_type": {
+            "type": "string"
+          },
           "email": {
             "description": "The email address of the user. Only available for 'manager' account types.",
             "examples": [
@@ -1182,6 +1204,30 @@
         "required": [
           "name",
           "organizationId"
+        ],
+        "type": "object"
+      },
+      "DataStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "account_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "name",
+          "account_type"
         ],
         "type": "object"
       },
@@ -5590,7 +5636,8 @@
           "type": {
             "enum": [
               "user",
-              "temporary"
+              "temporary",
+              "safety_manager"
             ],
             "type": "string"
           }
@@ -5611,7 +5658,8 @@
           },
           "actor_type": {
             "enum": [
-              "user"
+              "user",
+              "safety_manager"
             ],
             "type": "string"
           }
@@ -5631,7 +5679,8 @@
           },
           "type": {
             "enum": [
-              "user"
+              "user",
+              "safety_manager"
             ],
             "type": "string"
           }
@@ -5747,6 +5796,15 @@
               "null"
             ]
           },
+          "temporary_grants": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGrantCandidate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "users": {
             "items": {
               "$ref": "#/components/schemas/PublicCandidate"
@@ -5758,6 +5816,7 @@
           }
         },
         "required": [
+          "temporary_grants",
           "users",
           "organizations"
         ],
@@ -5838,6 +5897,10 @@
           },
           "reopen": {
             "type": "boolean"
+          },
+          "submit": {
+            "description": "Permission to submit a safety inspection, regardless of checklist progress.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5917,6 +5980,11 @@
           "content": {
             "type": "string"
           },
+          "data": {
+            "additionalProperties": {},
+            "description": "Checklist and enum seeds accept photo_required (default false). Enum seeds require at least two options with value and label.",
+            "type": "object"
+          },
           "date": {
             "format": "date",
             "type": "string"
@@ -5937,7 +6005,7 @@
               "null"
             ]
           },
-          "photo_required": {
+          "required": {
             "type": "boolean"
           },
           "section_id": {
@@ -5945,6 +6013,14 @@
           },
           "title": {
             "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "checklist",
+              "enum",
+              "photo"
+            ],
             "type": "string"
           }
         },
@@ -7243,6 +7319,22 @@
         },
         "type": "object"
       },
+      "PublicGrantCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PublicActor"
+          },
+          "expires_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "PublicInlineMapReference": {
         "additionalProperties": false,
         "properties": {
@@ -7385,17 +7477,15 @@
               "null"
             ]
           },
-          "completed_by_member_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "content": {
             "type": "string"
           },
           "created_at": {
             "type": "string"
+          },
+          "data": {
+            "additionalProperties": {},
+            "type": "object"
           },
           "date": {
             "format": "date",
@@ -7404,12 +7494,21 @@
           "id": {
             "type": "string"
           },
-          "photo_required": {
-            "type": "boolean"
+          "note": {
+            "type": "string"
           },
           "rank": {
             "format": "double",
             "type": "number"
+          },
+          "recorded_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required": {
+            "type": "boolean"
           },
           "revision": {
             "format": "int64",
@@ -7424,6 +7523,9 @@
           "title": {
             "type": "string"
           },
+          "type": {
+            "type": "string"
+          },
           "updated_at": {
             "type": "string"
           },
@@ -7432,17 +7534,17 @@
           }
         },
         "required": [
+          "note",
           "rank",
           "date",
           "id",
           "work_id",
           "title",
           "content",
-          "photo_required",
           "section_id",
           "revision",
           "completed_at",
-          "completed_by_member_id",
+          "recorded_by",
           "created_at",
           "updated_at"
         ],
@@ -7567,6 +7669,11 @@
           "content": {
             "type": "string"
           },
+          "data": {
+            "additionalProperties": {},
+            "description": "Checklist and enum seeds accept photo_required (default false). Enum seeds require at least two options with value and label.",
+            "type": "object"
+          },
           "date": {
             "format": "date",
             "type": "string"
@@ -7585,7 +7692,7 @@
             "minimum": 0,
             "type": "integer"
           },
-          "photo_required": {
+          "required": {
             "type": "boolean"
           },
           "root_order": {
@@ -7598,6 +7705,9 @@
           },
           "title": {
             "minLength": 1,
+            "type": "string"
+          },
+          "type": {
             "type": "string"
           }
         },
@@ -7622,12 +7732,17 @@
           "content": {
             "type": "string"
           },
+          "data": {
+            "$ref": "#/components/schemas/ChecklistEvidenceConfig",
+            "description": "Evidence settings for checklist and enum items. Omit to keep the current setting, or send {} to disable it. Options and the recorded answer are retained."
+          },
           "expected_revision": {
             "format": "int64",
             "minimum": 0,
             "type": "integer"
           },
-          "photo_required": {
+          "required": {
+            "description": "Whether this item is required for submission.",
             "type": "boolean"
           },
           "title": {
@@ -9110,6 +9225,26 @@
         ],
         "type": "object"
       },
+      "PublicResponsibleActorSeed": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_ref": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "actor_type": {
+            "enum": [
+              "user"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_type",
+          "actor_ref"
+        ],
+        "type": "object"
+      },
       "PublicSchedule": {
         "additionalProperties": false,
         "properties": {
@@ -9217,6 +9352,9 @@
           "title": {
             "type": "string"
           },
+          "unavailable_reason": {
+            "type": "string"
+          },
           "updated_at": {
             "type": "string"
           },
@@ -9225,6 +9363,7 @@
           }
         },
         "required": [
+          "unavailable_reason",
           "rank",
           "date",
           "id",
@@ -9233,6 +9372,47 @@
           "revision",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "PublicSectionAvailability": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/PublicSectionAvailability.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expected_items_revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expected_revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Required for unavailable; omit for available.",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unavailable",
+              "available"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "expected_items_revision",
+          "expected_revision"
         ],
         "type": "object"
       },
@@ -9514,6 +9694,9 @@
             ],
             "type": "string"
           },
+          "submission_note": {
+            "type": "string"
+          },
           "summary": {
             "type": "string"
           },
@@ -9523,11 +9706,19 @@
           "title": {
             "type": "string"
           },
+          "type": {
+            "enum": [
+              "general",
+              "safety_inspection"
+            ],
+            "type": "string"
+          },
           "updated_at": {
             "type": "string"
           }
         },
         "required": [
+          "type",
           "id",
           "plant_id",
           "title",
@@ -9580,6 +9771,33 @@
         "required": [
           "expected_schedules_revision",
           "expected_items_revision",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "PublicWorkClose": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/PublicWorkClose.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expected_revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "submission_note": {
+            "maxLength": 10000,
+            "type": "string"
+          }
+        },
+        "required": [
           "expected_revision"
         ],
         "type": "object"
@@ -9648,7 +9866,7 @@
           },
           "responsible_actors": {
             "items": {
-              "$ref": "#/components/schemas/PublicActorSeed"
+              "$ref": "#/components/schemas/PublicResponsibleActorSeed"
             },
             "type": [
               "array",
@@ -10157,6 +10375,67 @@
         ],
         "type": "object"
       },
+      "SafetySignupInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/SafetySignupInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name for fieldwork. Defaults to the username for clients that omit it.",
+            "maxLength": 150,
+            "type": "string"
+          },
+          "organization_name": {
+            "description": "Free-text affiliation for the fieldwork profile.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "password": {
+            "minLength": 8,
+            "type": "string",
+            "writeOnly": true
+          },
+          "username": {
+            "maxLength": 150,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SafetySignupOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://patch-api.conalog.com/schemas/SafetySignupOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DataStruct"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Schedule": {
         "additionalProperties": false,
         "properties": {
@@ -10486,36 +10765,6 @@
           "attachment_count",
           "created",
           "updated"
-        ],
-        "type": "object"
-      },
-      "TemporaryDeviceBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://patch-api.conalog.com/schemas/TemporaryDeviceBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "device_id": {
-            "type": "string"
-          },
-          "fid": {
-            "type": "string"
-          },
-          "package_name": {
-            "type": "string"
-          },
-          "platform": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "fid"
         ],
         "type": "object"
       },
@@ -11298,6 +11547,9 @@
           "name": {
             "type": "string"
           },
+          "plant_ref": {
+            "type": "string"
+          },
           "section_seeds": {
             "items": {
               "$ref": "#/components/schemas/WorkItemsTemplateSectionSeed"
@@ -11309,6 +11561,7 @@
           }
         },
         "required": [
+          "plant_ref",
           "id",
           "name",
           "description",
@@ -11323,11 +11576,16 @@
           "content": {
             "type": "string"
           },
+          "data": {
+            "additionalProperties": {},
+            "description": "Checklist and enum seeds accept photo_required (default false). Enum seeds require at least two options with value and label.",
+            "type": "object"
+          },
           "order": {
             "format": "int64",
             "type": "integer"
           },
-          "photo_required": {
+          "required": {
             "type": "boolean"
           },
           "section_seed_id": {
@@ -11338,14 +11596,16 @@
           },
           "title": {
             "type": "string"
+          },
+          "type": {
+            "type": "string"
           }
         },
         "required": [
           "title",
           "content",
           "section_seed_id",
-          "order",
-          "photo_required"
+          "order"
         ],
         "type": "object"
       },
@@ -11552,7 +11812,7 @@
   "paths": {
     "/api/v3/account/": {
       "get": {
-        "description": "Retrieves comprehensive account information for the authenticated user. Includes account type, email/username, name, metadata, and associated organizations.",
+        "description": "Retrieves comprehensive account information for the authenticated user. Includes account type, email/username, name, metadata, and associated organizations. The optional device_access query validates a temporary account or work participant for device access.",
         "operationId": "get_account_info",
         "parameters": [
           {
@@ -11629,6 +11889,20 @@
               "format": "date-time-http",
               "type": "string"
             }
+          },
+          {
+            "description": "Check current temporary account or work participant access for device operations.",
+            "explode": false,
+            "in": "query",
+            "name": "device_access",
+            "schema": {
+              "description": "Check current temporary account or work participant access for device operations.",
+              "enum": [
+                "write",
+                "unlink"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11643,6 +11917,11 @@
             },
             "description": "OK",
             "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "ETag": {
                 "schema": {
                   "description": "Weak entity tag for conditional requests.",
@@ -11928,17 +12207,67 @@
         ]
       }
     },
+    "/api/v3/account/safety-manager/signup": {
+      "post": {
+        "description": "Creates a temporary authentication account and its fieldwork identity. Sign in with the temporary account password flow.",
+        "operationId": "signup_safety_manager",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafetySignupInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafetySignupOutputBody"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Register a safety manager",
+        "tags": [
+          "v3/account"
+        ]
+      }
+    },
     "/api/v3/fieldwork/attachments/content": {
       "get": {
         "description": "Streams a file only while it remains linked to an accessible active parent. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
         "operationId": "fieldwork_attachment_content",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -12024,11 +12353,11 @@
         "operationId": "fieldwork_attachment_content_head",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -12328,11 +12657,11 @@
         "operationId": "fieldwork_receipt_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -12424,11 +12753,11 @@
         "operationId": "fieldwork_events",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -12505,11 +12834,11 @@
         "operationId": "fieldwork_message_previews",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -12581,11 +12910,11 @@
         "operationId": "fieldwork_messages_read_all",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -12655,195 +12984,6 @@
         ]
       }
     },
-    "/api/v3/fieldwork/notification-devices": {
-      "post": {
-        "description": "Register only after participant admission Manager access to the relevant plant is checked using the Patch API plant permission rule.",
-        "operationId": "fieldwork_push_device_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TemporaryDeviceBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Register participant device",
-        "tags": [
-          "v3/fieldwork"
-        ]
-      }
-    },
-    "/api/v3/fieldwork/notification-devices/{device_id}": {
-      "delete": {
-        "description": "Use the verified participant identity Manager access to the relevant plant is checked using the Patch API plant permission rule.",
-        "operationId": "fieldwork_push_device_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "device_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TemporaryDeviceBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update participant device",
-        "tags": [
-          "v3/fieldwork"
-        ]
-      },
-      "post": {
-        "description": "Use the verified participant identity Manager access to the relevant plant is checked using the Patch API plant permission rule.",
-        "operationId": "fieldwork_push_device_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "device_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TemporaryDeviceBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update participant device",
-        "tags": [
-          "v3/fieldwork"
-        ]
-      },
-      "put": {
-        "description": "Use the verified participant identity Manager access to the relevant plant is checked using the Patch API plant permission rule.",
-        "operationId": "fieldwork_push_device_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "device_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TemporaryDeviceBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update participant device",
-        "tags": [
-          "v3/fieldwork"
-        ]
-      }
-    },
     "/api/v3/fieldwork/notifications/temporary-dispatch": {
       "post": {
         "description": "Server-only live authorization and push relay Manager access to the relevant plant is checked using the Patch API plant permission rule.",
@@ -12897,11 +13037,11 @@
         "operationId": "fieldwork_plant_member_candidates",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13000,11 +13140,11 @@
         "operationId": "fieldwork_summary_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13063,15 +13203,15 @@
     },
     "/api/v3/fieldwork/work-items-templates": {
       "get": {
-        "description": "Lists active work items templates shared with authenticated managers.",
+        "description": "Lists common templates and templates for the authenticated user’s selected plant.",
         "operationId": "fieldwork_work_items_templates_list",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13105,6 +13245,14 @@
               "maximum": 100,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "plant_id",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -13154,11 +13302,11 @@
         "operationId": "fieldwork_works_list",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13272,11 +13420,11 @@
         "operationId": "fieldwork_work_create",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13369,11 +13517,11 @@
         "operationId": "fieldwork_work_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13479,11 +13627,11 @@
         "operationId": "fieldwork_work_archive",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13567,11 +13715,11 @@
         "operationId": "fieldwork_checklist_create",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13672,11 +13820,11 @@
         "operationId": "fieldwork_work_clone",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13777,11 +13925,11 @@
         "operationId": "fieldwork_work_close",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -13813,7 +13961,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RevisionBody"
+                "$ref": "#/components/schemas/PublicWorkClose"
               }
             }
           },
@@ -13859,113 +14007,17 @@
         ]
       }
     },
-    "/api/v3/fieldwork/works/{work_id}/items/{item_id}/complete": {
-      "post": {
-        "description": "Executes item.complete using the supplied revision and Idempotency-Key. Uncertain results are not automatically retried. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
-        "operationId": "fieldwork_item_complete",
-        "parameters": [
-          {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
-            "in": "header",
-            "name": "Account-Type",
-            "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
-              "enum": [
-                "manager",
-                "temporary"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 8,
-              "pattern": "^[A-Za-z0-9._:-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "work_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevisionBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicCommandOutputBody"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "item.complete",
-        "tags": [
-          "v3/fieldwork"
-        ]
-      }
-    },
     "/api/v3/fieldwork/works/{work_id}/items/{item_id}/map-references/add": {
       "post": {
         "description": "Executes item.map_reference.add using the supplied revision and Idempotency-Key. Uncertain results are not automatically retried. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
         "operationId": "fieldwork_item_map_reference_add",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14057,11 +14109,11 @@
         "operationId": "fieldwork_item_map_references_sync",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14153,11 +14205,11 @@
         "operationId": "fieldwork_item_map_reference_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14257,11 +14309,11 @@
         "operationId": "fieldwork_item_mentions_set",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14353,11 +14405,11 @@
         "operationId": "fieldwork_item_move",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14449,11 +14501,11 @@
         "operationId": "fieldwork_item_photos_add",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14545,11 +14597,11 @@
         "operationId": "fieldwork_item_photo_move",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14649,11 +14701,11 @@
         "operationId": "fieldwork_item_photo_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14753,11 +14805,11 @@
         "operationId": "fieldwork_item_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14843,17 +14895,17 @@
         ]
       }
     },
-    "/api/v3/fieldwork/works/{work_id}/items/{item_id}/reopen": {
+    "/api/v3/fieldwork/works/{work_id}/items/{item_id}/response": {
       "post": {
-        "description": "Executes item.reopen using the supplied revision and Idempotency-Key. Uncertain results are not automatically retried. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
-        "operationId": "fieldwork_item_reopen",
+        "description": "Executes item.answer using the supplied revision and Idempotency-Key. Uncertain results are not automatically retried. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
+        "operationId": "fieldwork_item_answer",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -14893,7 +14945,35 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RevisionBody"
+                "additionalProperties": false,
+                "description": "Supply value, note, or both. Both changes are saved atomically at the expected item revision.",
+                "properties": {
+                  "expected_revision": {
+                    "format": "int64",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "note": {
+                    "description": "An empty string clears the note. Omit to preserve it.",
+                    "maxLength": 10000,
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Checklist Boolean or a saved enum option value. When data.photo_required is true, checking or selecting requires an active photo or returns required_item_photo_missing. False unchecks a checklist and an empty string clears an enum selection. Omit value to edit the note alone.",
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "expected_revision"
+                ],
+                "type": "object"
               }
             }
           },
@@ -14933,7 +15013,7 @@
             "bearer": []
           }
         ],
-        "summary": "item.reopen",
+        "summary": "item.answer",
         "tags": [
           "v3/fieldwork"
         ]
@@ -14945,11 +15025,11 @@
         "operationId": "fieldwork_item_update",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15041,11 +15121,11 @@
         "operationId": "fieldwork_latest_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15141,11 +15221,11 @@
         "operationId": "fieldwork_member_invite",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15218,11 +15298,11 @@
         "operationId": "fieldwork_member_decline",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15295,11 +15375,11 @@
         "operationId": "fieldwork_member_join",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15372,11 +15452,11 @@
         "operationId": "fieldwork_member_leave",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15449,11 +15529,11 @@
         "operationId": "fieldwork_member_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15534,11 +15614,11 @@
         "operationId": "fieldwork_member_responsible_add",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15619,11 +15699,11 @@
         "operationId": "fieldwork_member_responsible_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15704,11 +15784,11 @@
         "operationId": "fieldwork_message_create",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15809,11 +15889,11 @@
         "operationId": "fieldwork_messages_read",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15897,11 +15977,11 @@
         "operationId": "fieldwork_message_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -15972,11 +16052,11 @@
         "operationId": "fieldwork_message_attachment_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16068,11 +16148,11 @@
         "operationId": "fieldwork_message_map_reference_add",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16164,11 +16244,11 @@
         "operationId": "fieldwork_message_map_reference_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16260,11 +16340,11 @@
         "operationId": "fieldwork_message_map_references_sync",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16356,11 +16436,11 @@
         "operationId": "fieldwork_message_photos_add",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16452,11 +16532,11 @@
         "operationId": "fieldwork_message_photo_move",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16556,11 +16636,11 @@
         "operationId": "fieldwork_message_photo_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16660,11 +16740,11 @@
         "operationId": "fieldwork_reaction_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16756,11 +16836,11 @@
         "operationId": "fieldwork_reaction_set",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16852,11 +16932,11 @@
         "operationId": "fieldwork_message_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -16948,11 +17028,11 @@
         "operationId": "fieldwork_message_update",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17044,11 +17124,11 @@
         "operationId": "fieldwork_participant_profile_update",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17121,11 +17201,11 @@
         "operationId": "fieldwork_work_reopen",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17209,11 +17289,11 @@
         "operationId": "fieldwork_work_report_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17274,11 +17354,11 @@
         "operationId": "fieldwork_work_report_edit",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17351,11 +17431,11 @@
         "operationId": "fieldwork_resources_list",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17453,11 +17533,11 @@
         "operationId": "fieldwork_schedule_update",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17543,17 +17623,113 @@
         ]
       }
     },
+    "/api/v3/fieldwork/works/{work_id}/sections/{section_id}/availability": {
+      "post": {
+        "description": "Executes section.availability using the supplied revision and Idempotency-Key. Uncertain results are not automatically retried. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
+        "operationId": "fieldwork_section_availability",
+        "parameters": [
+          {
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
+            "in": "header",
+            "name": "Account-Type",
+            "schema": {
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
+              "enum": [
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "work_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicSectionAvailability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCommandOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "section.availability",
+        "tags": [
+          "v3/fieldwork"
+        ]
+      }
+    },
     "/api/v3/fieldwork/works/{work_id}/sections/{section_id}/move": {
       "post": {
         "description": "Executes section.move using the supplied revision and Idempotency-Key. Uncertain results are not automatically retried. Manager access to the relevant plant is checked using the Patch API plant permission rule.",
         "operationId": "fieldwork_section_move",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17645,11 +17821,11 @@
         "operationId": "fieldwork_section_remove",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17741,11 +17917,11 @@
         "operationId": "fieldwork_section_rename",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17837,11 +18013,11 @@
         "operationId": "fieldwork_temporary_link_delete",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17899,11 +18075,11 @@
         "operationId": "fieldwork_temporary_link_get",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -17980,11 +18156,11 @@
         "operationId": "fieldwork_temporary_link_post",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -18063,11 +18239,11 @@
         "operationId": "fieldwork_work_update",
         "parameters": [
           {
-            "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+            "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
             "in": "header",
             "name": "Account-Type",
             "schema": {
-              "description": "Manager access, or temporary credentials only for work selection and self-join. Omit for participant session tokens.",
+              "description": "Use manager or temporary for account tokens. Omit for participant session tokens.",
               "enum": [
                 "manager",
                 "temporary"
@@ -18151,6 +18327,19 @@
         "operationId": "file_upload",
         "parameters": [
           {
+            "description": "Use manager for user accounts or temporary for safety managers. Omit for link participant sessions.",
+            "in": "header",
+            "name": "Account-Type",
+            "schema": {
+              "description": "Use manager for user accounts or temporary for safety managers. Omit for link participant sessions.",
+              "enum": [
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -18221,6 +18410,19 @@
         "operationId": "file_upload_start",
         "parameters": [
           {
+            "description": "Use manager for user accounts or temporary for safety managers. Omit for link participant sessions.",
+            "in": "header",
+            "name": "Account-Type",
+            "schema": {
+              "description": "Use manager for user accounts or temporary for safety managers. Omit for link participant sessions.",
+              "enum": [
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -18280,6 +18482,19 @@
         "description": "Send a chunk at the confirmed offset. The last PATCH completes the file. Query uncertain transfers by repeating the start POST.",
         "operationId": "file_upload_bytes",
         "parameters": [
+          {
+            "description": "Use manager for user accounts or temporary for safety managers. Omit for link participant sessions.",
+            "in": "header",
+            "name": "Account-Type",
+            "schema": {
+              "description": "Use manager for user accounts or temporary for safety managers. Omit for link participant sessions.",
+              "enum": [
+                "manager",
+                "temporary"
+              ],
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "session_id",
@@ -19161,15 +19376,16 @@
             }
           },
           {
-            "description": "Specifies the type of user account making the request. Plant collection routes are available to manager and viewer accounts only.",
+            "description": "Specifies the type of user account making the request. Plant lists are available to managers, viewers, and authenticated safety managers.",
             "in": "header",
             "name": "Account-Type",
             "required": true,
             "schema": {
-              "description": "Specifies the type of user account making the request. Plant collection routes are available to manager and viewer accounts only.",
+              "description": "Specifies the type of user account making the request. Plant lists are available to managers, viewers, and authenticated safety managers.",
               "enum": [
                 "viewer",
-                "manager"
+                "manager",
+                "temporary"
               ],
               "type": "string"
             }

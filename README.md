@@ -92,6 +92,6 @@ cargo test
 ## Notes
 
 - The default API base URL is `https://patch-api.conalog.com` across clients.
-- The current OpenAPI snapshot uses OpenAPI `3.1.0`, reports product version `3.0.0`, and contains 131 operations: 130 under `/api/v3` and 1 under `/api/v4`.
-- The Rust client covers `/api/v3` and `GET /api/v4/plants/{plant_id}/blueprint`; the Go, Python, and TypeScript clients currently target `/api/v3`.
+- The current OpenAPI snapshot uses OpenAPI `3.1.0`, reports product version `3.0.0`, and contains 139 operations: 138 under `/api/v3` and 1 under `/api/v4`.
+- All handwritten clients cover the `/api/v3` operations and `GET /api/v4/plants/{plant_id}/blueprint`.
 - Manager authentication uses an access token and `Account-Type: manager`. Fieldwork participant tokens omit `Account-Type`; see each client README.

@@ -70,7 +70,14 @@ fn is_alnum_len_15(value: &str) -> bool {
 fn is_registry_asset_type(value: &str) -> bool {
     matches!(
         value,
-        "device" | "inverter" | "edge" | "panel" | "panel_group" | "sensor"
+        "device"
+            | "inverter"
+            | "edge"
+            | "panel"
+            | "panel_group"
+            | "sensor"
+            | "router"
+            | "insolation_sensor"
     )
 }
 
@@ -86,6 +93,8 @@ fn is_registry_map_type(value: &str) -> bool {
             | "panel_group"
             | "tracker"
             | "sensor"
+            | "router"
+            | "insolation_sensor"
     )
 }
 
@@ -156,7 +165,7 @@ where
     deserialize_validated_string(
         deserializer,
         is_registry_asset_type,
-        "device, inverter, edge, panel, panel_group, or sensor",
+        "device, inverter, edge, panel, panel_group, sensor, router, or insolation_sensor",
     )
 }
 
@@ -167,7 +176,7 @@ where
     deserialize_validated_string(
         deserializer,
         is_registry_map_type,
-        "device, string, edge, inverter, combiner, panel, panel_group, tracker, or sensor",
+        "device, string, edge, inverter, combiner, panel, panel_group, tracker, sensor, router, or insolation_sensor",
     )
 }
 
@@ -299,7 +308,33 @@ pub struct OrganizationBody {
 
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-pub struct AuthOutputV3Body {
+pub struct TemporaryLinkAccess {
+    pub access_token: String,
+    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
+    pub expires_at: Option<String>,
+    pub organization_id: String,
+    pub plant_id: String,
+    pub plant_name: String,
+    #[serde(deserialize_with = "deserialize_present_option")]
+    pub work_id: Option<String>,
+}
+
+impl fmt::Debug for TemporaryLinkAccess {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TemporaryLinkAccess")
+            .field("access_token", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .field("organization_id", &self.organization_id)
+            .field("plant_id", &self.plant_id)
+            .field("plant_name", &self.plant_name)
+            .field("work_id", &self.work_id)
+            .finish()
+    }
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct AccountLoginOutputBody {
     #[serde(
         rename = "$schema",
         default,
@@ -310,6 +345,12 @@ pub struct AuthOutputV3Body {
     #[serde(rename = "type")]
     #[serde(deserialize_with = "deserialize_account_type")]
     pub account_type: String,
+    #[serde(
+        rename = "account_type",
+        default,
+        deserialize_with = "deserialize_optional_non_null"
+    )]
+    pub account_type_value: Option<String>,
     pub name: String,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub email: Option<String>,
@@ -318,25 +359,31 @@ pub struct AuthOutputV3Body {
     #[serde(deserialize_with = "deserialize_present_option")]
     pub organizations: Option<Vec<OrganizationBody>>,
     pub metadata: Option<Value>,
+    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
+    pub temporary_access: Option<TemporaryLinkAccess>,
 }
 
-impl fmt::Debug for AuthOutputV3Body {
+pub type AuthOutputV3Body = AccountLoginOutputBody;
+
+impl fmt::Debug for AccountLoginOutputBody {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AuthOutputV3Body")
+        f.debug_struct("AccountLoginOutputBody")
             .field("token", &"<redacted>")
             .field("account_type", &self.account_type)
+            .field("account_type_value", &self.account_type_value)
             .field("name", &self.name)
             .field("email", &self.email)
             .field("username", &self.username)
             .field("organizations", &self.organizations)
             .field("metadata", &self.metadata)
+            .field("temporary_access", &self.temporary_access)
             .finish()
     }
 }
 
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-pub struct AuthBody {
+pub struct AccountRefreshOutputBody {
     #[serde(
         rename = "$schema",
         default,
@@ -345,13 +392,19 @@ pub struct AuthBody {
     pub schema: Option<String>,
     pub token: String,
     pub name: String,
+    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
+    pub session: Option<Value>,
+    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
+    pub temporary_access: Option<TemporaryLinkAccess>,
 }
 
-impl fmt::Debug for AuthBody {
+impl fmt::Debug for AccountRefreshOutputBody {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AuthBody")
+        f.debug_struct("AccountRefreshOutputBody")
             .field("token", &"<redacted>")
             .field("name", &self.name)
+            .field("session", &self.session.as_ref().map(|_| "<redacted>"))
+            .field("temporary_access", &self.temporary_access)
             .finish()
     }
 }
@@ -392,10 +445,18 @@ pub struct AccountOutputBody {
         deserialize_with = "deserialize_optional_non_null"
     )]
     pub schema: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
+    pub id: Option<String>,
     pub name: String,
     #[serde(rename = "type")]
     #[serde(deserialize_with = "deserialize_account_type")]
     pub account_type: String,
+    #[serde(
+        rename = "account_type",
+        default,
+        deserialize_with = "deserialize_optional_non_null"
+    )]
+    pub account_type_value: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub email: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
@@ -418,16 +479,18 @@ pub struct CreateAccountOutputBody {
     #[serde(rename = "type")]
     #[serde(deserialize_with = "deserialize_account_type")]
     pub account_type: String,
+    #[serde(
+        rename = "account_type",
+        default,
+        deserialize_with = "deserialize_optional_non_null"
+    )]
+    pub account_type_value: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub name: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub email: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub username: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
-    pub expired: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
-    pub link: Option<String>,
     #[serde(deserialize_with = "deserialize_present_option")]
     pub organizations: Option<Vec<OrganizationBody>>,
     pub metadata: Option<Value>,
@@ -736,16 +799,15 @@ pub struct CommentReadOutput {
     pub user: CommentUserOutput,
     pub created: String,
     pub updated: String,
+    pub is_pinned: bool,
+    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
+    pub reply_count: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_present_option")]
     pub images: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_present_option")]
     pub map_ids: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub parent: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
-    pub related: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
-    pub resolved: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -762,6 +824,7 @@ pub struct CommentOutput {
     pub user: CommentUserOutput,
     pub created: String,
     pub updated: String,
+    pub is_pinned: bool,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub expand: Option<HashMap<String, Value>>,
     #[serde(default, deserialize_with = "deserialize_present_option")]
@@ -770,10 +833,6 @@ pub struct CommentOutput {
     pub map_ids: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_optional_non_null")]
     pub parent: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
-    pub related: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null")]
-    pub resolved: Option<String>,
 }
 
 #[derive(Serialize, Debug)]

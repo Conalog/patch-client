@@ -93,6 +93,100 @@ func TestGetPlantDetailsPreservesEscapedPathSegment(t *testing.T) {
 	}
 }
 
+func TestV4BlueprintReturnsNotModifiedWithETag(t *testing.T) {
+	var path, date, etag string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, date, etag = r.URL.Path, r.URL.Query().Get("date"), r.Header.Get("If-None-Match")
+		w.Header().Set("ETag", "\"v1\"")
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL)
+	client.SetAccessToken("token-value")
+	client.SetAccountType(AccountTypeManager)
+	response, err := client.GetV4PlantBlueprint(context.Background(), "plant-1", "2026-01-01", &RequestOptions{Headers: map[string]string{"If-None-Match": "\"v1\""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != "/api/v4/plants/plant-1/blueprint" || date != "2026-01-01" || etag != "\"v1\"" {
+		t.Fatalf("path=%s date=%s etag=%s", path, date, etag)
+	}
+	if response.StatusCode != http.StatusNotModified || response.ETag != "\"v1\"" || response.Body != nil {
+		t.Fatalf("unexpected response: %+v", response)
+	}
+}
+
+func TestV4BlueprintRejectsOmittedAccountType(t *testing.T) {
+	client := NewClient("https://example.invalid")
+	client.SetAccessToken("token-value")
+	client.SetAccountType(AccountTypeManager)
+	_, err := client.GetV4PlantBlueprint(
+		context.Background(),
+		"plant-1",
+		"2026-01-01",
+		&RequestOptions{OmitAccountType: true},
+	)
+	if err == nil || !strings.Contains(err.Error(), "Account-Type") {
+		t.Fatalf("expected Account-Type validation error, got %v", err)
+	}
+}
+
+func TestFileUploadBytesUsesOffsetHeaders(t *testing.T) {
+	var gotOffset, gotContext, gotContentType, gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		gotOffset, gotContext, gotContentType, gotBody = r.Header.Get("Upload-Offset"), r.Header.Get("Upload-Context"), r.Header.Get("Content-Type"), string(data)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	}))
+	defer srv.Close()
+	_, err := NewClient(srv.URL).FileUploadBytes(context.Background(), "session/1", "ctx", "4", []byte("data"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotOffset != "4" || gotContext != "ctx" || gotContentType != "application/offset+octet-stream" || gotBody != "data" {
+		t.Fatalf("offset=%s context=%s content-type=%s body=%q", gotOffset, gotContext, gotContentType, gotBody)
+	}
+
+	client := NewClient("https://example.invalid")
+	invalid := []struct {
+		sessionID, context, offset string
+		data                       []byte
+	}{
+		{"", "ctx", "0", []byte("x")},
+		{"session", strings.Repeat("x", 8193), "0", []byte("x")},
+		{"session", "ctx", "-1", []byte("x")},
+		{"session", "ctx", "0", nil},
+		{"session", "ctx", "0", make([]byte, maxFileUploadChunkBytes+1)},
+	}
+	for _, tc := range invalid {
+		if _, err := client.FileUploadBytes(context.Background(), tc.sessionID, tc.context, tc.offset, tc.data, nil); err == nil {
+			t.Fatalf("expected validation error for session=%q context_len=%d offset=%q data_len=%d", tc.sessionID, len(tc.context), tc.offset, len(tc.data))
+		}
+	}
+}
+
+func TestAttachmentDownloadSupportsOptionalThumb(t *testing.T) {
+	var thumbs []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		thumbs = append(thumbs, r.URL.Query().Get("thumb"))
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte("\"ok\""))
+		}
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL)
+	if _, err := client.FieldworkAttachmentDownload(context.Background(), "w", "key", "1", "sig", nil, "512x512f"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.FieldworkAttachmentDownloadHead(context.Background(), "w", "key", "1", "sig", nil, "512x512f"); err != nil {
+		t.Fatal(err)
+	}
+	if len(thumbs) != 2 || thumbs[0] != "512x512f" || thumbs[1] != "512x512f" {
+		t.Fatalf("unexpected thumbs: %v", thumbs)
+	}
+}
+
 func TestSetDefaultHeaderIsApplied(t *testing.T) {
 	var gotCustom string
 
@@ -952,6 +1046,15 @@ func TestFieldworkCommandRequiresValidIdempotencyKeyBeforeNetwork(t *testing.T) 
 	}
 }
 
+func TestRefreshUserTokenRequiresAccountType(t *testing.T) {
+	client := NewClient("https://example.invalid")
+	client.SetAccessToken("token")
+	_, err := client.RefreshUserToken(context.Background(), nil)
+	if err == nil || !strings.Contains(err.Error(), "Account-Type") {
+		t.Fatalf("expected Account-Type validation error, got %v", err)
+	}
+}
+
 func TestFieldworkCommandUsesPathEncodingAndOmitsDefaultAccountType(t *testing.T) {
 	var path, key, accountType string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -989,15 +1092,13 @@ func TestFieldworkCommandUsesConfiguredAccountType(t *testing.T) {
 	}
 }
 
-func TestFieldworkUploadAttachmentUsesMultipart(t *testing.T) {
-	var fields = map[string]string{}
+func TestFileUploadUsesMultipartAndCommandKey(t *testing.T) {
 	var file string
+	var method, path, commandKey string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, commandKey = r.Method, r.URL.Path, r.Header.Get("Idempotency-Key")
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			t.Fatal(err)
-		}
-		for _, name := range []string{"work_id", "parent_kind", "parent_id", "operation", "command_key", "ordinal"} {
-			fields[name] = r.FormValue(name)
 		}
 		f, _, err := r.FormFile("file")
 		if err != nil {
@@ -1010,12 +1111,72 @@ func TestFieldworkUploadAttachmentUsesMultipart(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := NewClient(srv.URL)
-	_, err := client.FieldworkUploadAttachment(context.Background(), FieldworkAttachment{WorkID: "w", ParentKind: "message", ParentID: "m", Operation: "message.create", CommandKey: "command-01", Ordinal: 0, Filename: "note.txt", File: bytes.NewBufferString("body")}, nil)
+	_, err := client.FileUpload(context.Background(), "command-01", "note.txt", bytes.NewBufferString("body"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fields["work_id"] != "w" || fields["command_key"] != "command-01" || file != "body" {
-		t.Fatalf("fields=%v file=%q", fields, file)
+	if method != http.MethodPost || path != "/api/v3/files" || commandKey != "command-01" || file != "body" {
+		t.Fatalf("method=%s path=%s key=%s file=%q", method, path, commandKey, file)
+	}
+}
+
+func TestFileUploadReplacesCaseVariantIdempotencyHeader(t *testing.T) {
+	var commandKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		commandKey = r.Header.Get("Idempotency-Key")
+		_, _ = io.Copy(io.Discard, r.Body)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL)
+	_, err := client.FileUpload(
+		context.Background(),
+		"fresh-key-123",
+		"note.txt",
+		bytes.NewBufferString("body"),
+		&RequestOptions{Headers: map[string]string{"idempotency-key": "stale-key-456"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commandKey != "fresh-key-123" {
+		t.Fatalf("expected fresh command key, got %q", commandKey)
+	}
+}
+
+func TestRequiredFieldworkBodiesRejectNilPayload(t *testing.T) {
+	client := NewClient("https://example.invalid")
+	calls := []struct {
+		name string
+		call func() error
+	}{
+		{"participant profile", func() error {
+			_, err := client.FieldworkParticipantProfileUpdate(context.Background(), "work-1", nil, nil)
+			return err
+		}},
+		{"temporary dispatch", func() error {
+			_, err := client.FieldworkTemporaryPushDispatch(context.Background(), nil, nil)
+			return err
+		}},
+		{"report edit", func() error {
+			_, err := client.FieldworkWorkReportEdit(context.Background(), "work-1", nil, nil)
+			return err
+		}},
+		{"member decline", func() error {
+			_, err := client.FieldworkMemberDecline(context.Background(), "work-1", nil, nil)
+			return err
+		}},
+	}
+	for _, tc := range calls {
+		if err := tc.call(); err == nil || !strings.Contains(err.Error(), "body") {
+			t.Fatalf("%s: expected required-body error, got %v", tc.name, err)
+		}
+	}
+	if _, err := client.SignupSafetyManager(context.Background(), nil, nil); err == nil || !strings.Contains(err.Error(), "body") {
+		t.Fatalf("signup: expected required-body error, got %v", err)
+	}
+	if _, err := client.RegisterAssetToPlantGuarded(context.Background(), "plant-1", nil, nil); err == nil || !strings.Contains(err.Error(), "body") {
+		t.Fatalf("guarded registration: expected required-body error, got %v", err)
 	}
 }
 

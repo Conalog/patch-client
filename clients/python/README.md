@@ -1,6 +1,6 @@
 # patch-client (Python)
 
-Handwritten Python client for PATCH Plant Data API v3.
+Handwritten Python client for PATCH Plant Data API v3 plus the v4 blueprint endpoint.
 
 ## Installation
 
@@ -25,7 +25,7 @@ client.assign_plant_permission(
 client.start_plant_comment_thread("plant-id", {"text": "Check inverter 1"})
 ```
 
-The client covers all v3 operations. New JSON methods use the snake_case
+The client covers all v3 operations and `get_v4_plant_blueprint`. New JSON methods use the snake_case
 operation ID and accept named path and query values plus payload. Fieldwork command methods
 require idempotency_key with 8-128 safe characters.
 
@@ -43,14 +43,18 @@ with client.fieldwork_events(watch="unread") as events:
 Fieldwork participant tokens omit account_type. Managers can provide it.
 Event streams keep the urllib timeout for each blocking read and must be closed.
 fieldwork_events with watch="unread" cannot include work_id or surface.
-Use fieldwork_upload_attachment, upload_plant_files, and upload_plant_images
-for multipart uploads. They accept bytes or a binary file object.
-Multipart requests buffer at most 10 MiB of encoded wire data. Add streaming
+Use file_upload, upload_plant_files, and upload_plant_images for multipart uploads.
+They accept bytes or a binary file object. Use file_upload_start and
+file_upload_bytes for resumable upload sessions.
+Multipart requests buffer at most 20 MiB of encoded wire data. Add streaming
 uploads if larger files become necessary.
 If a client was configured for a manager, call set_account_type(None) before
 using a participant token.
 For one participant request with inherited manager headers, pass account_type=""
 to remove Account-Type from the final request.
+
+`get_v4_plant_blueprint` returns `status_code`, `etag`, and `body`, so a
+`304 Not Modified` remains a successful cache result.
 
 OAuth login endpoints are also exposed:
 

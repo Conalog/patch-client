@@ -3,16 +3,17 @@ mod v3;
 
 use crate::error::{Error, Result};
 use crate::model::{
-    AccountOutputBody, AssignOrganizationPermissionRequestBody, AuthBody, AuthMethodsBody,
-    AuthOutputV3Body, AuthWithPasswordBody, BlueprintListItem, BlueprintRecordPayload,
-    BlueprintWriteBody, CommentActionBody, CommentEditBody, CommentOutput, CommentReadOutput,
-    CommentStateBody, CreateAccountOutputBody, CreateFilterBody, CreateOrgMemberRequest,
-    CreatePlantInput, DeviceStateBody, ErrorModel, FilterListItem, FilterOutput, HealthLevelBody,
-    InverterDataBody, InverterLogsResponse, LatestDeviceBody, ListOutputCombinerItemBody,
-    ListOutputInverterItemBody, ListOutputModuleItemBody, MetricsBody, OrgAddPermissionOutputBody,
-    OrgRemovePermissionOutputBody, PlantBody, PlantBodyV3, PlantsListV3OutputBody, Record,
-    RegisterBody, RegistryOutputBody, RemoveOrganizationPermissionRequestBody, RenameFilterBody,
-    StatPoint, UnregisterBody, WeatherForecastRow, WeatherObservedRow,
+    AccountOutputBody, AccountRefreshOutputBody, AssignOrganizationPermissionRequestBody,
+    AuthMethodsBody, AuthOutputV3Body, AuthWithPasswordBody, BlueprintListItem,
+    BlueprintRecordPayload, BlueprintWriteBody, CommentActionBody, CommentEditBody, CommentOutput,
+    CommentReadOutput, CommentStateBody, CreateAccountOutputBody, CreateFilterBody,
+    CreateOrgMemberRequest, CreatePlantInput, DeviceStateBody, ErrorModel, FilterListItem,
+    FilterOutput, HealthLevelBody, InverterDataBody, InverterLogsResponse, LatestDeviceBody,
+    ListOutputCombinerItemBody, ListOutputInverterItemBody, ListOutputModuleItemBody, MetricsBody,
+    OrgAddPermissionOutputBody, OrgRemovePermissionOutputBody, PlantBody, PlantBodyV3,
+    PlantsListV3OutputBody, Record, RegisterBody, RegistryOutputBody,
+    RemoveOrganizationPermissionRequestBody, RenameFilterBody, StatPoint, UnregisterBody,
+    WeatherForecastRow, WeatherObservedRow,
 };
 use percent_encoding::{percent_decode_str, percent_encode_byte};
 use reqwest::{Client as HttpClient, Method, StatusCode};
@@ -174,6 +175,18 @@ impl Client {
         Ok(auth)
     }
 
+    pub async fn signup_safety_manager_v3(
+        &self,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        self.execute_json_unauth_no_refresh(
+            Method::POST,
+            self.url("api/v3/account/safety-manager/signup")?,
+            Some(body),
+        )
+        .await
+    }
+
     async fn clear_auth_on_login_failure(&self, err: &Error) {
         let should_clear = match err {
             Error::Api { status, .. } | Error::ApiProblem { status, .. } => {
@@ -202,7 +215,21 @@ impl Client {
         Err(Self::api_error(status, body_str))
     }
 
-    pub async fn refresh_token(&self) -> Result<()> {
+    pub async fn refresh_token(&self) -> Result<AccountRefreshOutputBody> {
+        self.refresh_token_internal(None).await
+    }
+
+    pub async fn refresh_token_with_body(
+        &self,
+        body: &serde_json::Value,
+    ) -> Result<AccountRefreshOutputBody> {
+        self.refresh_token_internal(Some(body)).await
+    }
+
+    async fn refresh_token_internal(
+        &self,
+        body: Option<&serde_json::Value>,
+    ) -> Result<AccountRefreshOutputBody> {
         let (token, account_type) = {
             let lock = self.auth.read().await;
             if let Some(auth) = &*lock {
@@ -212,23 +239,30 @@ impl Client {
             }
         };
 
+        if account_type.is_empty() {
+            return Err(Error::InvalidPath(
+                "Account-Type is required for refresh-token".to_string(),
+            ));
+        }
         let url = self.url("api/v3/account/refresh-token")?;
-        let res = self
+        let mut req = self
             .http
             .post(url)
             .header("Authorization", format!("Bearer {}", token))
-            .header("Account-Type", account_type)
-            .send()
-            .await?;
+            .header("Account-Type", account_type);
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let res = req.send().await?;
 
         if res.status().is_success() {
             let bytes = Self::read_body_limited(res).await?;
-            let new_auth: AuthBody = serde_json::from_slice(&bytes)?;
+            let new_auth: AccountRefreshOutputBody = serde_json::from_slice(&bytes)?;
             let mut lock = self.auth.write().await;
             if let Some(auth) = &mut *lock {
-                auth.token = new_auth.token;
+                auth.token = new_auth.token.clone();
             }
-            Ok(())
+            Ok(new_auth)
         } else {
             let status = res.status();
             if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
@@ -429,12 +463,23 @@ impl Client {
     }
 
     pub async fn get_account(&self) -> Result<AccountOutputBody> {
-        self.execute_json(
-            Method::GET,
-            self.url("api/v3/account/")?,
-            Option::<&()>::None,
-        )
-        .await
+        self.get_account_with_device_access(None).await
+    }
+
+    pub async fn get_account_with_device_access(
+        &self,
+        device_access: Option<&str>,
+    ) -> Result<AccountOutputBody> {
+        if let Some(value) = device_access {
+            ensure_allowed(value, &["write", "unlink"], "device_access")?;
+        }
+        let mut query = Vec::new();
+        if let Some(value) = device_access {
+            query.push(("device_access", value.to_string()));
+        }
+        let url = self.url_with_query("api/v3/account/", &query)?;
+        self.execute_json(Method::GET, url, Option::<&()>::None)
+            .await
     }
 
     pub async fn get_auth_methods_v3(
@@ -608,6 +653,8 @@ impl Client {
                     "panel",
                     "panel_group",
                     "sensor",
+                    "router",
+                    "insolation_sensor",
                 ],
                 "asset_type",
             )?;
@@ -625,6 +672,8 @@ impl Client {
                     "panel_group",
                     "tracker",
                     "sensor",
+                    "router",
+                    "insolation_sensor",
                 ],
                 "map_type",
             )?;
@@ -711,6 +760,19 @@ impl Client {
     ) -> Result<String> {
         let path = format!(
             "api/v3/plants/{}/registry/register",
+            Self::encode_path_segment(plant_id)
+        );
+        self.execute_json(Method::POST, self.url(&path)?, Some(body))
+            .await
+    }
+
+    pub async fn register_asset_to_plant_guarded_v3(
+        &self,
+        plant_id: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let path = format!(
+            "api/v3/plants/{}/registry/register-guarded",
             Self::encode_path_segment(plant_id)
         );
         self.execute_json(Method::POST, self.url(&path)?, Some(body))

@@ -94,7 +94,7 @@ test("attachment bytes stay raw and signed downloads omit auth headers", async (
 test("accountType null removes inherited account type headers", async () => {
   let headers;
   const client = new PatchClientV3({ accountType: "manager", defaultHeaders: { "Account-Type": "manager" }, fetchFn: async (_input, init) => { headers = new Headers(init.headers); return new Response("{}", { headers: { "content-type": "application/json" } }); } });
-  await client.fieldworkParticipantSessionCreate({}, { accountType: null });
+  await client.fieldworkParticipantProfileUpdate("work-1", {}, { accountType: null });
   assert.equal(headers.get("account-type"), null);
 });
 
@@ -231,4 +231,116 @@ test("native fetch sends signed downloads without auth and serializes multipart 
   const wire = requests[1].body.toString("latin1");
   assert.match(wire, /name="filename"; filename="report.bin"/);
   assert.match(wire, /name="name"\r\n\r\nreport\r\n/);
+});
+
+test("v4 blueprint preserves 304 and etag", async () => {
+  let url;
+  const client = new PatchClientV3({
+    accessToken: "token",
+    accountType: "manager",
+    fetchFn: async (input) => {
+      url = input;
+      return new Response(null, { status: 304, headers: { ETag: '"v1"' } });
+    },
+  });
+  const result = await client.getV4PlantBlueprint("plant-1", "2026-01-01", {
+    headers: { "If-None-Match": '"v1"' },
+  });
+  assert.match(url, /\/api\/v4\/plants\/plant-1\/blueprint\?date=2026-01-01/);
+  assert.deepEqual(result, { status: 304, etag: '"v1"', body: null });
+});
+
+test("file uploads use idempotency and resumable offset headers", async () => {
+  const requests = [];
+  const client = new PatchClientV3({
+    accessToken: "token",
+    defaultHeaders: { "content-type": "application/json" },
+    fetchFn: async (input, init) => {
+      requests.push({ url: input, init, rawHeaders: init.headers, headers: new Headers(init.headers) });
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    },
+  });
+  await client.fileUpload({ file: new Blob(["x"]), filename: "x.bin" }, { idempotencyKey: "upload-01" });
+  await client.fileUploadBytes("session-1", "ctx", 4, new Uint8Array([1, 2]));
+  assert.match(requests[0].url, /\/api\/v3\/files$/);
+  assert.ok(requests[0].init.body instanceof FormData);
+  assert.equal(requests[0].headers.get("idempotency-key"), "upload-01");
+  assert.match(requests[1].url, /\/api\/v3\/files\/upload-sessions\/session-1\/bytes$/);
+  assert.equal(requests[1].headers.get("content-type"), "application/offset+octet-stream");
+  assert.deepEqual(
+    Object.keys(requests[1].rawHeaders).filter((key) => key.toLowerCase() === "content-type"),
+    ["Content-Type"]
+  );
+  assert.equal(requests[1].headers.get("content-length"), "2");
+  assert.equal(requests[1].headers.get("upload-context"), "ctx");
+  assert.equal(requests[1].headers.get("upload-offset"), "4");
+});
+
+test("unauthenticated endpoints omit configured credentials", async () => {
+  const seen = [];
+  const client = new PatchClientV3({
+    accessToken: "stale",
+    accountType: "manager",
+    defaultHeaders: { Authorization: "Bearer default", "Account-Type": "manager" },
+    fetchFn: async (input, init) => {
+      seen.push(new Headers(init.headers));
+      if (input.includes("/api/v3/account/login-with-oauth2")) {
+        return new Response(null, { status: 302, headers: { Location: "https://accounts.example/auth" } });
+      }
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    },
+  });
+  await client.authenticateUser({ type: "manager", email: "manager@example.com", password: "password" });
+  await client.signupSafetyManager({ username: "safety", password: "password1" });
+  await client.listOAuthMethods({ provider: "google" });
+  await client.startOAuthLogin({ provider: "google" });
+  assert.equal(seen.length, 4);
+  for (const headers of seen) {
+    assert.equal(headers.get("authorization"), null);
+    assert.equal(headers.get("account-type"), null);
+  }
+});
+
+test("refresh token requires Account-Type and sends it", async () => {
+  const missing = new PatchClientV3({ accessToken: "token" });
+  await assert.rejects(() => missing.refreshUserToken(), /Account-Type/);
+  await assert.rejects(
+    () => missing.refreshUserTokenWithBody({
+      installation_id: "install-1",
+      work_id: "work-1",
+      expected_actor_ref: "actor-1",
+      name: "Participant",
+      organization_name: "Org",
+    }),
+    /Account-Type/
+  );
+  let headers;
+  const client = new PatchClientV3({
+    accessToken: "token",
+    accountType: "temporary",
+    fetchFn: async (_input, init) => {
+      headers = new Headers(init.headers);
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    },
+  });
+  await client.refreshUserToken();
+  assert.equal(headers.get("account-type"), "temporary");
+});
+
+test("attachment HEAD exposes range metadata", async () => {
+  const client = new PatchClientV3({
+    accessToken: "token",
+    fetchFn: async () => new Response(null, {
+      status: 206,
+      headers: { "content-length": "2", "content-range": "bytes 0-1/2", "accept-ranges": "bytes", ETag: "x" },
+    }),
+  });
+  const result = await client.fieldworkAttachmentContentHead({ work_id: "w", object_key: "o" });
+  assert.deepEqual(result, {
+    status: 206,
+    contentLength: 2,
+    contentRange: "bytes 0-1/2",
+    acceptRanges: "bytes",
+    etag: "x",
+  });
 });

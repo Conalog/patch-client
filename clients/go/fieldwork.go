@@ -12,12 +12,6 @@ import (
 
 var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{8,128}$`)
 
-type FieldworkAttachment struct {
-	WorkID, ParentKind, ParentID, Operation, CommandKey, Filename string
-	Ordinal                                                       int
-	File                                                          io.Reader
-}
-
 func (c *Client) fieldworkCommand(ctx context.Context, path string, payload any, opts *RequestOptions) (any, error) {
 	key := c.mergeHeaders(opts)["Idempotency-Key"]
 	if !idempotencyKeyPattern.MatchString(key) {
@@ -30,28 +24,54 @@ func (c *Client) fieldworkCommand(ctx context.Context, path string, payload any,
 }
 
 func (c *Client) fieldworkPost(ctx context.Context, path string, payload any, opts *RequestOptions) (any, error) {
-	return c.doJSONFieldwork(ctx, http.MethodPost, path, nil, payload, opts)
+	return c.fieldworkBody(ctx, http.MethodPost, path, payload, opts)
+}
+
+func (c *Client) fieldworkBody(ctx context.Context, method, path string, payload any, opts *RequestOptions) (any, error) {
+	if payload == nil {
+		return nil, fmt.Errorf("request body is required")
+	}
+	return c.doJSONFieldwork(ctx, method, path, nil, payload, opts)
 }
 
 func (c *Client) fieldworkGet(ctx context.Context, path string, query map[string]string, opts *RequestOptions) (any, error) {
 	return c.doJSONFieldwork(ctx, http.MethodGet, path, query, nil, opts)
 }
 
-func (c *Client) FieldworkUploadAttachment(ctx context.Context, attachment FieldworkAttachment, opts *RequestOptions) (any, error) {
-	if attachment.WorkID == "" || attachment.ParentKind == "" || attachment.ParentID == "" || attachment.Operation == "" || !idempotencyKeyPattern.MatchString(attachment.CommandKey) || attachment.Ordinal < 0 || attachment.Ordinal > 99 {
-		return nil, fmt.Errorf("invalid fieldwork attachment")
-	}
-	return c.doMultipart(ctx, "/api/v3/fieldwork/attachments", map[string]string{"work_id": attachment.WorkID, "parent_kind": attachment.ParentKind, "parent_id": attachment.ParentID, "operation": attachment.Operation, "command_key": attachment.CommandKey, "ordinal": fmt.Sprint(attachment.Ordinal)}, "file", attachment.Filename, attachment.File, opts, true)
-}
-
 func (c *Client) FieldworkAttachmentContent(ctx context.Context, workID, objectKey string, opts *RequestOptions) ([]byte, error) {
 	return c.fieldworkBytes(ctx, "/api/v3/fieldwork/attachments/content", map[string]string{"work_id": workID, "object_key": objectKey}, opts, true)
 }
-func (c *Client) FieldworkAttachmentDownload(ctx context.Context, workID, objectKey, expires, signature string, opts *RequestOptions) ([]byte, error) {
+func (c *Client) FieldworkAttachmentContentHead(ctx context.Context, workID, objectKey string, opts *RequestOptions) (*HeadResponse, error) {
+	if workID == "" || objectKey == "" {
+		return nil, fmt.Errorf("work_id and object_key are required")
+	}
+	return c.doHEAD(ctx, "/api/v3/fieldwork/attachments/content", map[string]string{"work_id": workID, "object_key": objectKey}, opts, true)
+}
+func (c *Client) FieldworkAttachmentDownload(ctx context.Context, workID, objectKey, expires, signature string, opts *RequestOptions, thumb ...string) ([]byte, error) {
 	if workID == "" || objectKey == "" || expires == "" || signature == "" {
 		return nil, fmt.Errorf("work_id, object_key, expires, and signature are required")
 	}
-	return c.fieldworkBytes(ctx, "/api/v3/fieldwork/attachments/download", map[string]string{"work_id": workID, "object_key": objectKey, "expires": expires, "signature": signature}, opts, false)
+	if len(thumb) > 1 {
+		return nil, fmt.Errorf("at most one thumb value is allowed")
+	}
+	query := map[string]string{"work_id": workID, "object_key": objectKey, "expires": expires, "signature": signature}
+	if len(thumb) == 1 && thumb[0] != "" {
+		query["thumb"] = thumb[0]
+	}
+	return c.fieldworkBytes(ctx, "/api/v3/fieldwork/attachments/download", query, opts, false)
+}
+func (c *Client) FieldworkAttachmentDownloadHead(ctx context.Context, workID, objectKey, expires, signature string, opts *RequestOptions, thumb ...string) (*HeadResponse, error) {
+	if workID == "" || objectKey == "" || expires == "" || signature == "" {
+		return nil, fmt.Errorf("work_id, object_key, expires, and signature are required")
+	}
+	if len(thumb) > 1 {
+		return nil, fmt.Errorf("at most one thumb value is allowed")
+	}
+	query := map[string]string{"work_id": workID, "object_key": objectKey, "expires": expires, "signature": signature}
+	if len(thumb) == 1 && thumb[0] != "" {
+		query["thumb"] = thumb[0]
+	}
+	return c.doHEAD(ctx, "/api/v3/fieldwork/attachments/download", query, opts, false)
 }
 func (c *Client) FieldworkReceiptGet(ctx context.Context, operation, commandKey string, query map[string]string, opts *RequestOptions) (any, error) {
 	if operation == "" || !idempotencyKeyPattern.MatchString(commandKey) {
@@ -71,29 +91,29 @@ func (c *Client) fieldworkBytes(ctx context.Context, path string, query map[stri
 func (c *Client) FieldworkMessagePreviews(ctx context.Context, workIDs []string, opts *RequestOptions) (any, error) {
 	return c.fieldworkGet(ctx, "/api/v3/fieldwork/latest-message-previews", map[string]string{"work_id": strings.Join(workIDs, ",")}, opts)
 }
-func (c *Client) FieldworkNotificationsList(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
-	return c.fieldworkGet(ctx, "/api/v3/fieldwork/notifications", query, opts)
+func (c *Client) FieldworkMessagesReadAll(ctx context.Context, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/messages/read-all", payload, opts)
 }
-func (c *Client) FieldworkNotificationsSummary(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
-	return c.fieldworkGet(ctx, "/api/v3/fieldwork/notifications/summary", query, opts)
+func (c *Client) FieldworkWorkItemsTemplatesList(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
+	return c.fieldworkGet(ctx, "/api/v3/fieldwork/work-items-templates", query, opts)
 }
-func (c *Client) FieldworkNotificationArchive(ctx context.Context, notificationID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkPost(ctx, "/api/v3/fieldwork/notifications/"+encodePath(notificationID)+"/archive", payload, opts)
+func (c *Client) FieldworkChecklistCreate(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/checklist/entries", payload, opts)
 }
-func (c *Client) FieldworkNotificationRead(ctx context.Context, notificationID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkPost(ctx, "/api/v3/fieldwork/notifications/"+encodePath(notificationID)+"/read", payload, opts)
+func (c *Client) FieldworkLatestGet(ctx context.Context, workID string, query map[string]string, opts *RequestOptions) (any, error) {
+	if query["scope"] == "" {
+		return nil, fmt.Errorf("scope is required")
+	}
+	return c.fieldworkGet(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/latest", query, opts)
 }
-func (c *Client) FieldworkParticipantSessionCreate(ctx context.Context, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkPost(ctx, "/api/v3/fieldwork/participant-sessions", payload, opts)
+func (c *Client) FieldworkParticipantProfileUpdate(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkBody(ctx, http.MethodPatch, "/api/v3/fieldwork/works/"+encodePath(workID)+"/participant-profile", payload, opts)
 }
 func (c *Client) FieldworkPlantMemberCandidates(ctx context.Context, plantID string, query map[string]string, opts *RequestOptions) (any, error) {
 	return c.fieldworkGet(ctx, "/api/v3/fieldwork/plants/"+encodePath(plantID)+"/member-candidates", query, opts)
 }
 func (c *Client) FieldworkSummaryGet(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
 	return c.fieldworkGet(ctx, "/api/v3/fieldwork/summary", query, opts)
-}
-func (c *Client) FieldworkTemplatesList(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
-	return c.fieldworkGet(ctx, "/api/v3/fieldwork/templates", query, opts)
 }
 func (c *Client) FieldworkWorksList(ctx context.Context, query map[string]string, opts *RequestOptions) (any, error) {
 	return c.fieldworkGet(ctx, "/api/v3/fieldwork/works", query, opts)
@@ -103,6 +123,24 @@ func (c *Client) FieldworkWorkGet(ctx context.Context, workID string, query map[
 }
 func (c *Client) FieldworkResourcesList(ctx context.Context, workID string, query map[string]string, opts *RequestOptions) (any, error) {
 	return c.fieldworkGet(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/resources", query, opts)
+}
+func (c *Client) FieldworkTemporaryPushDispatch(ctx context.Context, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkPost(ctx, "/api/v3/fieldwork/notifications/temporary-dispatch", payload, opts)
+}
+func (c *Client) FieldworkWorkReportGet(ctx context.Context, workID string, opts *RequestOptions) (any, error) {
+	return c.fieldworkGet(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/report", nil, opts)
+}
+func (c *Client) FieldworkWorkReportEdit(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkBody(ctx, http.MethodPatch, "/api/v3/fieldwork/works/"+encodePath(workID)+"/report", payload, opts)
+}
+func (c *Client) FieldworkTemporaryLinkGet(ctx context.Context, workID string, opts *RequestOptions) (any, error) {
+	return c.fieldworkGet(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/temporary-link", nil, opts)
+}
+func (c *Client) FieldworkTemporaryLinkPost(ctx context.Context, workID string, opts *RequestOptions) (any, error) {
+	return c.doJSONFieldwork(ctx, http.MethodPost, "/api/v3/fieldwork/works/"+encodePath(workID)+"/temporary-link", nil, nil, opts)
+}
+func (c *Client) FieldworkTemporaryLinkDelete(ctx context.Context, workID, linkID string, opts *RequestOptions) (any, error) {
+	return c.doJSONFieldwork(ctx, http.MethodDelete, "/api/v3/fieldwork/works/"+encodePath(workID)+"/temporary-link", map[string]string{"link_id": linkID}, nil, opts)
 }
 
 func (c *Client) FieldworkWorkCreate(ctx context.Context, payload any, opts *RequestOptions) (any, error) {
@@ -123,14 +161,8 @@ func (c *Client) FieldworkWorkReopen(ctx context.Context, workID string, payload
 func (c *Client) FieldworkWorkUpdate(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/update", payload, opts)
 }
-func (c *Client) FieldworkWorkSeen(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkPost(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/seen", payload, opts)
-}
-func (c *Client) FieldworkItemCreate(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/items", payload, opts)
-}
-func (c *Client) FieldworkItemComplete(ctx context.Context, workID, itemID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkItemCommand(ctx, workID, itemID, "/complete", payload, opts)
+func (c *Client) FieldworkItemAnswer(ctx context.Context, workID, itemID string, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkItemCommand(ctx, workID, itemID, "/response", payload, opts)
 }
 func (c *Client) FieldworkItemMapReferenceAdd(ctx context.Context, workID, itemID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkItemCommand(ctx, workID, itemID, "/map-references/add", payload, opts)
@@ -159,9 +191,6 @@ func (c *Client) FieldworkItemPhotoRemove(ctx context.Context, workID, itemID, p
 func (c *Client) FieldworkItemRemove(ctx context.Context, workID, itemID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkItemCommand(ctx, workID, itemID, "/remove", payload, opts)
 }
-func (c *Client) FieldworkItemReopen(ctx context.Context, workID, itemID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkItemCommand(ctx, workID, itemID, "/reopen", payload, opts)
-}
 func (c *Client) FieldworkItemUpdate(ctx context.Context, workID, itemID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkItemCommand(ctx, workID, itemID, "/update", payload, opts)
 }
@@ -177,6 +206,9 @@ func (c *Client) FieldworkMemberJoin(ctx context.Context, workID string, payload
 }
 func (c *Client) FieldworkMemberLeave(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkPost(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/members/self/leave", payload, opts)
+}
+func (c *Client) FieldworkMemberDecline(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkPost(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/members/self/decline", payload, opts)
 }
 func (c *Client) FieldworkMemberRemove(ctx context.Context, workID, memberID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkPost(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/members/"+encodePath(memberID)+"/remove", payload, opts)
@@ -237,9 +269,6 @@ func (c *Client) fieldworkMessageCommand(ctx context.Context, workID, messageID,
 func (c *Client) FieldworkScheduleUpdate(ctx context.Context, workID, scheduleID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/schedules/"+encodePath(scheduleID)+"/update", payload, opts)
 }
-func (c *Client) FieldworkSectionCreate(ctx context.Context, workID string, payload any, opts *RequestOptions) (any, error) {
-	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/sections", payload, opts)
-}
 func (c *Client) FieldworkSectionMove(ctx context.Context, workID, sectionID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkSectionCommand(ctx, workID, sectionID, "/move", payload, opts)
 }
@@ -248,6 +277,9 @@ func (c *Client) FieldworkSectionRemove(ctx context.Context, workID, sectionID s
 }
 func (c *Client) FieldworkSectionRename(ctx context.Context, workID, sectionID string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkSectionCommand(ctx, workID, sectionID, "/rename", payload, opts)
+}
+func (c *Client) FieldworkSectionAvailability(ctx context.Context, workID, sectionID string, payload any, opts *RequestOptions) (any, error) {
+	return c.fieldworkSectionCommand(ctx, workID, sectionID, "/availability", payload, opts)
 }
 func (c *Client) fieldworkSectionCommand(ctx context.Context, workID, sectionID, suffix string, payload any, opts *RequestOptions) (any, error) {
 	return c.fieldworkCommand(ctx, "/api/v3/fieldwork/works/"+encodePath(workID)+"/sections/"+encodePath(sectionID)+suffix, payload, opts)

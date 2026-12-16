@@ -1,6 +1,6 @@
 # patch-client (TypeScript)
 
-Handwritten TypeScript client for PATCH Plant Data API v3.
+Handwritten TypeScript client for PATCH Plant Data API v3 plus the v4 blueprint endpoint.
 
 ## Installation
 
@@ -184,7 +184,10 @@ You can also provide `Idempotency-Key` in `options.headers`. The client rejects 
 
 `fieldworkEvents()` returns raw SSE bytes. It does not parse or buffer SSE. It requires `AbortController` for its default setup timeout. For `watch: "unread"`, do not pass `work_id` or `surface`. A 30-second default timeout covers connection setup and a bounded non-2xx error body read. A positive `timeoutMs` overrides that budget. The timer stops after a valid SSE response arrives. The caller owns cancellation of an open stream through `signal` or the returned body. WHATWG bodies support `getReader()`. Legacy Node async-iterable bodies support `for await...of` and close through `body.cancel()` or `iterator.return()`; custom sources must unblock their own pending reads.
 
-The upload methods use native `FormData`: `fieldworkUploadAttachment`, `uploadPlantFiles`, and `uploadPlantImages`.
+The upload methods use native `FormData`: `fileUpload`, `uploadPlantFiles`, and `uploadPlantImages`.
+`fileUploadStart` and `fileUploadBytes` support resumable upload sessions.
+
+`getV4PlantBlueprint()` returns the HTTP status, `etag`, and body so `304 Not Modified` stays a successful cache result.
 
 ## Error Handling
 

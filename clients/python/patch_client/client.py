@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from json import JSONDecodeError
-from typing import Any, Iterator, Mapping, Optional
+from typing import Any, Iterator, Mapping, Optional, Union
 from urllib import parse, request
 from urllib.error import HTTPError, URLError
 from uuid import uuid4
@@ -12,7 +12,7 @@ from ._operations import OPERATIONS
 
 AccountType = str
 DEFAULT_MAX_RESPONSE_BYTES = 10 << 20
-DEFAULT_MAX_MULTIPART_BYTES = 10 << 20
+DEFAULT_MAX_MULTIPART_BYTES = 20 << 20
 _REMOVE_HEADER = object()
 
 
@@ -89,6 +89,7 @@ class PatchClientV3:
             "POST",
             "/api/v3/account/auth-with-password",
             json_body=payload,
+            suppress_credentials=True,
         )
 
     def list_oauth_methods(
@@ -100,6 +101,7 @@ class PatchClientV3:
             "GET",
             "/api/v3/account/auth-methods",
             query={"provider": provider, "redirect_url": redirect_url},
+            suppress_credentials=True,
         )
 
     def start_oauth_login(
@@ -112,6 +114,7 @@ class PatchClientV3:
                 "GET",
                 "/api/v3/account/login-with-oauth2",
                 query={"provider": provider, "redirect_url": redirect_url},
+                suppress_credentials=True,
             )
         except PatchClientError as err:
             if err.status_code == 302 and isinstance(err.payload, dict):
@@ -122,27 +125,37 @@ class PatchClientV3:
 
     def refresh_user_token(
         self,
+        payload: Optional[Mapping[str, Any]] = None,
         *,
         access_token: Optional[str] = None,
         account_type: Optional[AccountType] = None,
         headers: Optional[Mapping[str, str]] = None,
     ) -> Any:
+        merged_headers = self._merge_headers(headers, access_token, account_type)
+        effective_headers = _merge_final_headers(self.default_headers, merged_headers)
+        if not _has_non_empty_header(effective_headers, "Account-Type"):
+            raise ValueError("refresh_user_token requires Account-Type")
         return self._request(
             "POST",
             "/api/v3/account/refresh-token",
-            headers=self._merge_headers(headers, access_token, account_type),
+            json_body=payload,
+            headers=merged_headers,
         )
 
     def get_account_info(
         self,
+        device_access: Optional[str] = None,
         *,
         access_token: Optional[str] = None,
         account_type: Optional[AccountType] = None,
         headers: Optional[Mapping[str, str]] = None,
     ) -> Any:
+        if device_access is not None and device_access not in {"write", "unlink"}:
+            raise ValueError("device_access must be 'write' or 'unlink'")
         return self._request(
             "GET",
             "/api/v3/account/",
+            query={"device_access": device_access},
             headers=self._merge_headers(headers, access_token, account_type),
         )
 
@@ -945,38 +958,27 @@ class PatchClientV3:
             headers=merged_headers,
         )
 
-    def fieldwork_upload_attachment(
-        self, file: Any, work_id: str, parent_kind: str, parent_id: str,
-        operation: str, command_key: str, ordinal: int, *,
-        access_token: Optional[str] = None, account_type: Optional[AccountType] = None,
-        headers: Optional[Mapping[str, str]] = None,
-    ) -> Any:
-        return self._request(
-            "POST", "/api/v3/fieldwork/attachments",
-            multipart=({"work_id": work_id, "parent_kind": parent_kind, "parent_id": parent_id,
-                        "operation": operation, "command_key": command_key, "ordinal": ordinal},
-                       {"file": file}),
-            headers=self._merge_headers(headers, access_token, account_type),
-        )
-
     def fieldwork_attachment_download(
         self,
         work_id: str,
         object_key: str,
         expires: str,
         signature: str,
+        thumb: Optional[str] = None,
         *,
         headers: Optional[Mapping[str, str]] = None,
     ) -> bytes:
+        query = {
+            "work_id": work_id,
+            "object_key": object_key,
+            "expires": expires,
+            "signature": signature,
+            "thumb": thumb,
+        }
         return self._request(
             "GET",
             "/api/v3/fieldwork/attachments/download",
-            query={
-                "work_id": work_id,
-                "object_key": object_key,
-                "expires": expires,
-                "signature": signature,
-            },
+            query=query,
             headers=_without_credentials(headers),
             raw_response=True,
             no_redirect=True,
@@ -1065,7 +1067,9 @@ class PatchClientV3:
         content = spec["content"]
         if content == "multipart/form-data":
             raise TypeError(f"{operation_id} has a dedicated multipart method")
-        if content == "application/json" and payload is None:
+        if content not in {None, "application/json"}:
+            raise TypeError(f"{operation_id} has a dedicated body method")
+        if content == "application/json" and payload is None and spec.get("body_required"):
             raise ValueError(f"{operation_id} requires payload")
         return self._request(
             spec["method"], path, query=query, json_body=payload, headers=headers,
@@ -1114,6 +1118,10 @@ class PatchClientV3:
         raw_response: bool = False,
         no_redirect: bool = False,
         suppress_credentials: bool = False,
+        raw_body: Optional[bytes] = None,
+        body_content_type: Optional[str] = None,
+        accepted_status_codes: Optional[set[int]] = None,
+        return_metadata: bool = False,
     ) -> Any:
         url = self._url(path, query)
 
@@ -1134,6 +1142,11 @@ class PatchClientV3:
                 *multipart, max_bytes=DEFAULT_MAX_MULTIPART_BYTES
             )
             merged_headers["Content-Type"] = content_type
+        elif raw_body is not None:
+            merged_headers = _without_headers(merged_headers, {"content-length"})
+            body = raw_body
+            if body_content_type:
+                merged_headers["Content-Type"] = body_content_type
         _validate_headers(merged_headers)
 
         req = request.Request(url=url, method=method, headers=merged_headers, data=body)
@@ -1155,9 +1168,22 @@ class PatchClientV3:
                 status_code = _response_status_code(resp)
                 if status_code is not None and (status_code < 200 or status_code >= 300):
                     raise PatchClientError(status_code, decoded, method=method, url=url)
+                if return_metadata:
+                    return decoded, status_code or 200, dict(resp.headers.items())
                 return decoded
         except HTTPError as err:
             payload: Any
+            if accepted_status_codes and err.code in accepted_status_codes:
+                try:
+                    payload_bytes = self._read_limited(err)
+                    response_content_type = err.headers.get("Content-Type", "") if err.headers else ""
+                    payload = _decode_response(payload_bytes, response_content_type)
+                    response_headers = dict(err.headers.items()) if err.headers else {}
+                finally:
+                    err.close()
+                if return_metadata:
+                    return payload, err.code, response_headers
+                return payload
             location = err.headers.get("Location") if err.headers else None
             if err.code == 302 and location:
                 payload = {"Location": location}
@@ -1235,6 +1261,142 @@ class PatchClientV3:
 
         return headers
 
+    def fieldwork_attachment_content_head(
+        self,
+        work_id: str,
+        object_key: str,
+        *,
+        access_token: Optional[str] = None,
+        account_type: Optional[AccountType] = None,
+        headers: Optional[Mapping[str, str]] = None,
+    ) -> dict[str, Any]:
+        if not work_id or not object_key:
+            raise ValueError("work_id and object_key are required")
+        body, status, response_headers = self._request(
+            "HEAD",
+            "/api/v3/fieldwork/attachments/content",
+            query={"work_id": work_id, "object_key": object_key},
+            headers=self._merge_headers(headers, access_token, account_type),
+            return_metadata=True,
+            accepted_status_codes={200, 206, 416},
+            no_redirect=True,
+        )
+        return _head_result(body, status, response_headers)
+
+    def fieldwork_attachment_download_head(
+        self,
+        work_id: str,
+        object_key: str,
+        expires: str,
+        signature: str,
+        thumb: Optional[str] = None,
+        *,
+        headers: Optional[Mapping[str, str]] = None,
+    ) -> dict[str, Any]:
+        if not work_id or not object_key or not expires or not signature:
+            raise ValueError("work_id, object_key, expires, and signature are required")
+        query = {
+            "work_id": work_id,
+            "object_key": object_key,
+            "expires": expires,
+            "signature": signature,
+            "thumb": thumb,
+        }
+        body, status, response_headers = self._request(
+            "HEAD",
+            "/api/v3/fieldwork/attachments/download",
+            query=query,
+            headers=_without_credentials(headers),
+            return_metadata=True,
+            accepted_status_codes={200, 206, 416},
+            no_redirect=True,
+            suppress_credentials=True,
+        )
+        return _head_result(body, status, response_headers)
+
+    def file_upload(
+        self,
+        file: Any,
+        command_key: str,
+        *,
+        access_token: Optional[str] = None,
+        account_type: Optional[AccountType] = None,
+        headers: Optional[Mapping[str, str]] = None,
+    ) -> Any:
+        merged_headers = self._merge_headers(headers, access_token, account_type)
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", command_key):
+            raise ValueError("Idempotency-Key must use 8-128 safe characters")
+        merged_headers["Idempotency-Key"] = command_key
+        return self._request(
+            "POST",
+            "/api/v3/files",
+            multipart=({}, {"file": file}),
+            headers=merged_headers,
+            no_redirect=True,
+        )
+
+    def file_upload_bytes(
+        self,
+        session_id: str,
+        upload_context: str,
+        upload_offset: Union[int, str],
+        data: bytes,
+        *,
+        access_token: Optional[str] = None,
+        account_type: Optional[AccountType] = None,
+        headers: Optional[Mapping[str, str]] = None,
+    ) -> Any:
+        if not session_id or not upload_context or upload_offset is None or upload_offset == "":
+            raise ValueError("session_id, Upload-Context, and Upload-Offset are required")
+        if len(upload_context) > 8192:
+            raise ValueError("Upload-Context must be at most 8192 characters")
+        try:
+            parsed_offset = int(upload_offset)
+        except (TypeError, ValueError) as err:
+            raise ValueError("Upload-Offset must be a non-negative integer") from err
+        if parsed_offset < 0:
+            raise ValueError("Upload-Offset must be a non-negative integer")
+        payload = bytes(data)
+        if not 1 <= len(payload) <= 8 << 20:
+            raise ValueError("upload byte chunk must contain 1 to 8388608 bytes")
+        merged_headers = self._merge_headers(headers, access_token, account_type)
+        merged_headers["Upload-Context"] = upload_context
+        merged_headers["Upload-Offset"] = str(parsed_offset)
+        return self._request(
+            "PATCH",
+            f"/api/v3/files/upload-sessions/{_encode_path(session_id)}/bytes",
+            headers=merged_headers,
+            raw_body=payload,
+            body_content_type="application/offset+octet-stream",
+            no_redirect=True,
+        )
+
+    def get_v4_plant_blueprint(
+        self,
+        plant_id: str,
+        date: str,
+        *,
+        access_token: Optional[str] = None,
+        account_type: Optional[AccountType] = None,
+        headers: Optional[Mapping[str, str]] = None,
+    ) -> dict[str, Any]:
+        if not date:
+            raise ValueError("date is required")
+        body, status, response_headers = self._request(
+            "GET",
+            f"/api/v4/plants/{_encode_path(plant_id)}/blueprint",
+            query={"date": date},
+            headers=self._merge_headers(headers, access_token, account_type),
+            accepted_status_codes={304},
+            return_metadata=True,
+            no_redirect=True,
+        )
+        return {
+            "status_code": status,
+            "etag": _get_header(response_headers, "ETag"),
+            "body": body,
+        }
+
 def _decode_response(payload: bytes, content_type: str) -> Any:
     if not payload:
         return None
@@ -1290,6 +1452,24 @@ def _set_header(headers: dict[str, Any], name: str, value: Any) -> None:
     headers[name] = value
 
 
+def _get_header(headers: Mapping[str, Any], name: str) -> Optional[str]:
+    for key, value in headers.items():
+        if key.lower() == name.lower():
+            return str(value)
+    return None
+
+
+def _head_result(body: Any, status: int, headers: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "status_code": status,
+        "content_length": _get_header(headers, "Content-Length"),
+        "content_range": _get_header(headers, "Content-Range"),
+        "accept_ranges": _get_header(headers, "Accept-Ranges"),
+        "etag": _get_header(headers, "ETag"),
+        "body": body,
+    }
+
+
 def _encode_multipart(
     fields: Mapping[str, Any],
     files: Mapping[str, Any],
@@ -1299,7 +1479,7 @@ def _encode_multipart(
     boundary = uuid4().hex
     chunks: list[bytes] = []
 
-    # ponytail: 10 MiB in-memory multipart ceiling; stream files if uploads need to exceed it.
+    # ponytail: 20 MiB in-memory multipart ceiling; stream files if uploads need to exceed it.
     def add(*parts: bytes) -> None:
         chunks.extend(parts)
         if sum(map(len, chunks)) > max_bytes:

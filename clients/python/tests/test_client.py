@@ -233,6 +233,22 @@ class ClientSafetyTests(unittest.TestCase):
                 {"date": "2024-01-24", "before": 3},
                 None,
             ),
+            (
+                lambda client: client.get_account_info(device_access="write"),
+                "GET",
+                "/api/v3/account/",
+                {"device_access": "write"},
+                None,
+            ),
+            (
+                lambda client: client.refresh_user_token(
+                    payload={"work_id": "work-1"}, account_type="manager"
+                ),
+                "POST",
+                "/api/v3/account/refresh-token",
+                None,
+                {"work_id": "work-1"},
+            ),
         ]
 
         for call, method, path, query, json_body in cases:
@@ -244,6 +260,114 @@ class ClientSafetyTests(unittest.TestCase):
                 kwargs = client.calls[0][2]
                 self.assertEqual(kwargs.get("query"), query)
                 self.assertEqual(kwargs.get("json_body"), json_body)
+
+    def test_v4_blueprint_keeps_not_modified_as_success(self) -> None:
+        client = PatchClientV3(base_url="https://example.com", access_token="token")
+        error = HTTPError(
+            "https://example.com/api/v4/plants/p1/blueprint?date=2026-01-01",
+            304,
+            "Not Modified",
+            {"ETag": '"v1"'},
+            BytesIO(b""),
+        )
+        with patch.object(client._no_redirect_opener, "open", side_effect=error):
+            result = client.get_v4_plant_blueprint("p1", "2026-01-01")
+        self.assertEqual(result, {"status_code": 304, "etag": '"v1"', "body": None})
+
+    def test_file_upload_bytes_sends_raw_body_and_offset_headers(self) -> None:
+        class StubClient(PatchClientV3):
+            def _request(self, method, path, **kwargs):  # type: ignore[override]
+                self.call = method, path, kwargs
+                return {"ok": True}
+
+        client = StubClient(base_url="https://example.com", access_token="token")
+        client.file_upload_bytes("session/1", "ctx", "4", b"data")
+        method, path, kwargs = client.call
+        self.assertEqual(method, "PATCH")
+        self.assertEqual(path, "/api/v3/files/upload-sessions/session%2F1/bytes")
+        self.assertEqual(kwargs["raw_body"], b"data")
+        self.assertEqual(kwargs["body_content_type"], "application/offset+octet-stream")
+        self.assertEqual(kwargs["headers"]["Upload-Context"], "ctx")
+        self.assertEqual(kwargs["headers"]["Upload-Offset"], "4")
+        client.file_upload_bytes("session/1", "ctx", 0, b"x")
+        self.assertEqual(client.call[2]["headers"]["Upload-Offset"], "0")
+        with self.assertRaises(ValueError):
+            client.file_upload_bytes("", "ctx", "0", b"x")
+        with self.assertRaises(ValueError):
+            client.file_upload_bytes("s", "ctx", "-1", b"x")
+        with self.assertRaises(ValueError):
+            client.file_upload_bytes("s", "ctx", "0", b"")
+
+    def test_file_upload_sends_multipart_and_idempotency_key(self) -> None:
+        class StubClient(PatchClientV3):
+            def _request(self, method, path, **kwargs):  # type: ignore[override]
+                self.call = method, path, kwargs
+                return {"ok": True}
+
+        client = StubClient(base_url="https://example.com", access_token="token")
+        client.file_upload(b"data", "command-01")
+        method, path, kwargs = client.call
+        self.assertEqual((method, path), ("POST", "/api/v3/files"))
+        self.assertEqual(kwargs["multipart"], ({}, {"file": b"data"}))
+        self.assertEqual(kwargs["headers"]["Idempotency-Key"], "command-01")
+
+    def test_dynamic_operation_honors_explode_false(self) -> None:
+        class StubClient(PatchClientV3):
+            def _request(self, method, path, **kwargs):  # type: ignore[override]
+                self.call = method, path, kwargs
+                return None
+
+        client = StubClient(base_url="https://example.com", access_token="token")
+        client.fieldwork_message_previews(work_id=["w1", "w2"])
+        self.assertEqual(client.call[2]["query"]["work_id"], "w1,w2")
+
+    def test_dynamic_operation_rejects_raw_body_operation(self) -> None:
+        client = PatchClientV3(base_url="https://example.com", access_token="token")
+        with self.assertRaisesRegex(TypeError, "dedicated body method"):
+            client.call_operation(
+                "file_upload_bytes",
+                session_id="session-1",
+                upload_context="ctx",
+                upload_offset="0",
+                content_length="1",
+                content_type="application/offset+octet-stream",
+                payload=b"x",
+            )
+
+    def test_call_operation_allows_optional_refresh_body(self) -> None:
+        class StubClient(PatchClientV3):
+            def _request(self, method, path, **kwargs):  # type: ignore[override]
+                self.call = method, path, kwargs
+                return None
+
+        client = StubClient(base_url="https://example.com", access_token="token")
+        client.call_operation(
+            "refresh_user_token", access_token="token", account_type="manager"
+        )
+        self.assertEqual(client.call[:2], ("POST", "/api/v3/account/refresh-token"))
+        self.assertIsNone(client.call[2]["json_body"])
+
+    def test_refresh_user_token_requires_account_type(self) -> None:
+        client = PatchClientV3(base_url="https://example.com", access_token="token")
+        with self.assertRaisesRegex(ValueError, "Account-Type"):
+            client.refresh_user_token()
+
+    def test_unauthenticated_endpoints_suppress_credentials(self) -> None:
+        class StubClient(PatchClientV3):
+            def __init__(self) -> None:
+                super().__init__(base_url="https://example.com")
+                self.calls = []
+
+            def _request(self, method, path, **kwargs):  # type: ignore[override]
+                self.calls.append((method, path, kwargs))
+                return None
+
+        client = StubClient()
+        client.authenticate_user({"type": "manager", "password": "password"})
+        client.list_oauth_methods("google")
+        client.start_oauth_login("google")
+        self.assertEqual(len(client.calls), 3)
+        self.assertTrue(all(call[2].get("suppress_credentials") is True for call in client.calls))
 
     def test_start_oauth_login_returns_redirect_location(self) -> None:
         client = PatchClientV3(base_url="https://example.com")
@@ -500,10 +624,10 @@ class ClientSafetyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             client.fieldwork_work_create(payload={}, idempotency_key="bad key")
 
-    def test_participant_session_requires_bearer_authentication(self) -> None:
+    def test_participant_profile_update_requires_bearer_authentication(self) -> None:
         client = PatchClientV3(base_url="https://example.com")
         with self.assertRaises(ValueError):
-            client.fieldwork_participant_session_create(payload={})
+            client.fieldwork_participant_profile_update(work_id="w", payload={})
 
     def test_fieldwork_auth_guard_accepts_default_authorization(self) -> None:
         class StubClient(PatchClientV3):
@@ -514,7 +638,7 @@ class ClientSafetyTests(unittest.TestCase):
             base_url="https://example.com",
             default_headers={"Authorization": "Bearer configured-token"},
         )
-        self.assertIsNone(client.fieldwork_participant_session_create(payload={}))
+        self.assertIsNone(client.fieldwork_participant_profile_update(work_id="w", payload={}))
 
     def test_fieldwork_command_uses_json_and_idempotency_header(self) -> None:
         class StubClient(PatchClientV3):
@@ -626,15 +750,30 @@ class ClientSafetyTests(unittest.TestCase):
         client = StubClient(
             base_url="https://example.com", access_token="token", account_type="manager"
         )
-        result = client.fieldwork_attachment_download("work", "key", "1", "signature")
+        result = client.fieldwork_attachment_download(
+            "work", "key", "1", "signature", thumb="512x512f"
+        )
         self.assertEqual(result, b'{"still":"bytes"}')
         method, path, kwargs = client.call
         self.assertEqual((method, path), ("GET", "/api/v3/fieldwork/attachments/download"))
         self.assertTrue(kwargs["raw_response"])
         self.assertTrue(kwargs["no_redirect"])
         self.assertTrue(kwargs["suppress_credentials"])
+        self.assertEqual(kwargs["query"]["thumb"], "512x512f")
         self.assertNotIn("Authorization", kwargs["headers"])
         self.assertNotIn("Account-Type", kwargs["headers"])
+
+    def test_attachment_download_head_forwards_thumb(self) -> None:
+        class StubClient(PatchClientV3):
+            def _request(self, method, path, **kwargs):  # type: ignore[override]
+                self.call = method, path, kwargs
+                return None, 200, {}
+
+        client = StubClient(base_url="https://example.com")
+        client.fieldwork_attachment_download_head(
+            "work", "key", "1", "signature", thumb="512x512f"
+        )
+        self.assertEqual(client.call[2]["query"]["thumb"], "512x512f")
 
     def test_attachment_content_returns_bytes_without_content_type_decoding(self) -> None:
         class StubClient(PatchClientV3):
